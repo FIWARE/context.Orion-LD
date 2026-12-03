@@ -140,7 +140,9 @@ OrionldContext* orionldContextFromObject
 
   if ((ok == true) && (orionldContextHashTablesFill(contextP, contextObjectP, &orionldState.pd) == false))
   {
-    // orionldContextHashTablesFill fills in pdP
+    // orionldContextHashTablesFill fills in pdP; propagate its status to httpStatusCode for Link-header callers
+    if ((orionldState.httpStatusCode < 300) && (orionldState.pd.status >= 300))
+      orionldState.httpStatusCode = orionldState.pd.status;
     KT_E("orionldContextHashTablesFill failed");
     ok = false;
   }

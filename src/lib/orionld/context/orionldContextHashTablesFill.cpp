@@ -92,9 +92,25 @@ static bool hashTablesFill(OrionldContext* contextP, KjNode* keyValueTree, Orion
       for (KjNode* itemP = kvP->value.firstChildP; itemP != NULL; itemP = itemP->next)
       {
         if (strcmp(itemP->name, "@id") == 0)
+        {
+          if (itemP->type != KjString)
+          {
+            KT_W("Bad Input (invalid @id type for '%s': %s)", kvP->name, kjValueType(itemP->type));
+            orionldProblemDetailsFill(pdP, OrionldBadRequestData, "Invalid @id in @context", kvP->name, 400);
+            return false;
+          }
           hiP->id = itemP->value.s;  // Will be allocated in pass II
+        }
         else if (strcmp(itemP->name, "@type") == 0)
+        {
+          if (itemP->type != KjString)
+          {
+            KT_W("Bad Input (invalid @type type for '%s': %s)", kvP->name, kjValueType(itemP->type));
+            orionldProblemDetailsFill(pdP, OrionldBadRequestData, "Invalid @type in @context", kvP->name, 400);
+            return false;
+          }
           hiP->type = kaStrdup(kaP, itemP->value.s);
+        }
       }
     }
     else
