@@ -42,6 +42,16 @@ extern "C"
 //
 void ntonSubAttribute(KjNode* saP, const char* lang, bool sysAttrs)
 {
+  //
+  // A sub-attribute is an Object. A field that is not an Object (a scalar value, or a
+  // VocabProperty/JsonProperty value rendered as a non-Object) has nothing to normalise,
+  // and walking value.firstChildP of a non-Object reads a field that is only valid
+  // for an Object. Return early for any non-Object node. Mirrors the guard already
+  // present in ntonAttribute().
+  //
+  if (saP->type != KjObject)
+    return;
+
   if (sysAttrs == false)
     kjSysAttrsRemove(saP, 0);
 
@@ -59,6 +69,7 @@ void ntonSubAttribute(KjNode* saP, const char* lang, bool sysAttrs)
     if (strcmp(fieldP->name, "object")      == 0)  continue;
     if (strcmp(fieldP->name, "languageMap") == 0)  continue;
     if (strcmp(fieldP->name, "json")        == 0)  continue;
+    if (strcmp(fieldP->name, "vocab")       == 0)  continue;
     if (strcmp(fieldP->name, "createdAt")   == 0)  continue;
     if (strcmp(fieldP->name, "modifiedAt")  == 0)  continue;
     if (strcmp(fieldP->name, "observedAt")  == 0)  continue;
