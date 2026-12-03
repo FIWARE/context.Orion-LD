@@ -996,14 +996,23 @@ int notificationSend(OrionldAlterationMatch* mAltP, double timestamp, CURL** cur
 
   if ((addLinkHeader == true) && (ngsiv2 == false))  // Add Link header - but not if NGSIv2 Cross Notification
   {
-    char         linkHeader[512];
+    //
+    // The Link header buffer must live until the ioVec is handed to writev() in httpNotify(),
+    // which happens after this block closes, so the buffer must outlive this scope.
+    // The request arena lives until the notification has been sent, so allocate from it,
+    // matching how the other headers below (Ngsild-Tenant, receiverInfo) are allocated.
+    //
+    char*        linkHeader = (char*) kaAlloc(&orionldState.kalloc, 512);
     const char*  link = (subContext == NULL)? orionldCoreContextP->url : subContext;
 
-    snprintf(linkHeader, sizeof(linkHeader), "Link: <%s>; rel=\"http://www.w3.org/ns/json-ld#context\"; type=\"application/ld+json\"\r\n", link);
+    if (linkHeader != NULL)
+    {
+      snprintf(linkHeader, 512, "Link: <%s>; rel=\"http://www.w3.org/ns/json-ld#context\"; type=\"application/ld+json\"\r\n", link);
 
-    ioVec[headerIx].iov_base = linkHeader;
-    ioVec[headerIx].iov_len  = strlen(linkHeader);
-    ++headerIx;
+      ioVec[headerIx].iov_base = linkHeader;
+      ioVec[headerIx].iov_len  = strlen(linkHeader);
+      ++headerIx;
+    }
   }
 
   //
