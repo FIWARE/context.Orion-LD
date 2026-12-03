@@ -1,0 +1,9 @@
+{
+    "@context": {
+        "fiware": "https://uri.fiware.org/ns/data-models#",
+        "saref": "https://w3id.org/saref#",
+        "TemperatureSensor": "fiware:TemperatureSensor",
+        "category": "fiware:category",
+        "temperature": "saref:temperature"
+    }
+}
