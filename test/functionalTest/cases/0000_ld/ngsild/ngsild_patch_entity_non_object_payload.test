@@ -1,0 +1,125 @@
+# Copyright 2026 FIWARE Foundation e.V.
+#
+# This file is part of Orion-LD Context Broker.
+#
+# Orion-LD Context Broker is free software: you can redistribute it and/or
+# modify it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# Orion-LD Context Broker is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero
+# General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with Orion-LD Context Broker. If not, see http://www.gnu.org/licenses/.
+#
+# For those usages not covered by this license please contact with
+# orionld at fiware dot org
+
+# VALGRIND_READY - to mark the test ready for valgrindTestSuite.sh
+
+--NAME--
+PATCH /entities/{entityId} with a payload body that is a JSON array
+
+--SHELL-INIT--
+dbInit CB
+orionldStart CB -experimental
+
+--SHELL--
+
+#
+# 01. Create E1 with an attribute A
+# 02. PATCH E1 with the payload body [1] - see 400
+# 03. PATCH E1 with the payload body [{}] - see 400
+# 04. GET E1 - see it unchanged
+#
+
+echo "01. Create E1 with an attribute A"
+echo "================================="
+orionCurl --url /ngsi-ld/v1/entities -X POST --payload '{"id": "urn:ngsi-ld:T:E1", "type": "T", "A": {"type": "Property", "value": 1}}'
+echo
+echo
+
+
+echo "02. PATCH E1 with the payload body [1] - see 400"
+echo "================================================"
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1 -X PATCH --payload '[1]'
+echo
+echo
+
+
+echo "03. PATCH E1 with the payload body [{}] - see 400"
+echo "================================================="
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1 -X PATCH --payload '[{}]'
+echo
+echo
+
+
+echo "04. GET E1 - see it unchanged"
+echo "============================="
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1
+echo
+echo
+
+
+--REGEXPECT--
+01. Create E1 with an attribute A
+=================================
+HTTP/1.1 201 Created
+Content-Length: 0
+Date: REGEX(.*)
+Location: /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1
+
+
+
+02. PATCH E1 with the payload body [1] - see 400
+================================================
+HTTP/1.1 400 Bad Request
+Content-Length: 106
+Content-Type: application/json
+Date: REGEX(.*)
+
+{
+    "detail": "Array",
+    "title": "Not a JSON Object",
+    "type": "https://uri.etsi.org/ngsi-ld/errors/BadRequestData"
+}
+
+
+03. PATCH E1 with the payload body [{}] - see 400
+=================================================
+HTTP/1.1 400 Bad Request
+Content-Length: 106
+Content-Type: application/json
+Date: REGEX(.*)
+
+{
+    "detail": "Array",
+    "title": "Not a JSON Object",
+    "type": "https://uri.etsi.org/ngsi-ld/errors/BadRequestData"
+}
+
+
+04. GET E1 - see it unchanged
+=============================
+HTTP/1.1 200 OK
+Content-Length: 70
+Content-Type: application/json
+Date: REGEX(.*)
+Link: <https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-contextREGEX(.*)
+
+{
+    "A": {
+        "type": "Property",
+        "value": 1
+    },
+    "id": "urn:ngsi-ld:T:E1",
+    "type": "T"
+}
+
+
+--TEARDOWN--
+brokerStop CB
+dbDrop CB

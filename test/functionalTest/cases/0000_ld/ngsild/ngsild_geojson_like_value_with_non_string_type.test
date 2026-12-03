@@ -1,0 +1,155 @@
+# Copyright 2026 FIWARE Foundation e.V.
+#
+# This file is part of Orion-LD Context Broker.
+#
+# Orion-LD Context Broker is free software: you can redistribute it and/or
+# modify it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# Orion-LD Context Broker is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero
+# General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with Orion-LD Context Broker. If not, see http://www.gnu.org/licenses/.
+#
+# For those usages not covered by this license please contact with
+# orionld at fiware dot org
+
+# VALGRIND_READY - to mark the test ready for valgrindTestSuite.sh
+
+--NAME--
+An attribute value that looks like GeoJSON but whose type is not a JSON String
+
+--SHELL-INIT--
+dbInit CB
+orionldStart CB -experimental
+
+--SHELL--
+
+#
+# 01. Create E1 with an attribute P without type, whose value is {type: 1, coordinates: [1,2]} - see 201
+# 02. Create E2 with a sub-attribute S without type, whose value is {type: 1, coordinates: [1,2]} - see 201
+# 03. PATCH /entities/E1/attrs with P without type, whose value is {type: 2, coordinates: [3,4]} - see 204
+# 04. GET E1 - see P as a Property with the value {type: 2, coordinates: [3,4]}
+# 05. GET E2 - see the sub-attribute S as a Property
+#
+
+echo "01. Create E1 with an attribute P without type, whose value is {type: 1, coordinates: [1,2]} - see 201"
+echo "======================================================================================================"
+orionCurl --url /ngsi-ld/v1/entities -X POST --payload '{"id": "urn:ngsi-ld:T:E1", "type": "T", "P": {"value": {"type": 1, "coordinates": [1, 2]}}}'
+echo
+echo
+
+
+echo "02. Create E2 with a sub-attribute S without type, whose value is {type: 1, coordinates: [1,2]} - see 201"
+echo "========================================================================================================="
+orionCurl --url /ngsi-ld/v1/entities -X POST --payload '{"id": "urn:ngsi-ld:T:E2", "type": "T", "A": {"type": "Property", "value": 1, "S": {"value": {"type": 1, "coordinates": [1, 2]}}}}'
+echo
+echo
+
+
+echo "03. PATCH /entities/E1/attrs with P without type, whose value is {type: 2, coordinates: [3,4]} - see 204"
+echo "========================================================================================================"
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1/attrs -X PATCH --payload '{"P": {"value": {"type": 2, "coordinates": [3, 4]}}}'
+echo
+echo
+
+
+echo "04. GET E1 - see P as a Property with the value {type: 2, coordinates: [3,4]}"
+echo "============================================================================="
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1
+echo
+echo
+
+
+echo "05. GET E2 - see the sub-attribute S as a Property"
+echo "=================================================="
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E2
+echo
+echo
+
+
+--REGEXPECT--
+01. Create E1 with an attribute P without type, whose value is {type: 1, coordinates: [1,2]} - see 201
+======================================================================================================
+HTTP/1.1 201 Created
+Content-Length: 0
+Date: REGEX(.*)
+Location: /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1
+
+
+
+02. Create E2 with a sub-attribute S without type, whose value is {type: 1, coordinates: [1,2]} - see 201
+=========================================================================================================
+HTTP/1.1 201 Created
+Content-Length: 0
+Date: REGEX(.*)
+Location: /ngsi-ld/v1/entities/urn:ngsi-ld:T:E2
+
+
+
+03. PATCH /entities/E1/attrs with P without type, whose value is {type: 2, coordinates: [3,4]} - see 204
+========================================================================================================
+HTTP/1.1 204 No Content
+Date: REGEX(.*)
+
+
+
+04. GET E1 - see P as a Property with the value {type: 2, coordinates: [3,4]}
+=============================================================================
+HTTP/1.1 200 OK
+Content-Length: 99
+Content-Type: application/json
+Date: REGEX(.*)
+Link: <https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-contextREGEX(.*)
+
+{
+    "P": {
+        "type": "Property",
+        "value": {
+            "coordinates": [
+                3,
+                4
+            ],
+            "type": 2
+        }
+    },
+    "id": "urn:ngsi-ld:T:E1",
+    "type": "T"
+}
+
+
+05. GET E2 - see the sub-attribute S as a Property
+==================================================
+HTTP/1.1 200 OK
+Content-Length: 133
+Content-Type: application/json
+Date: REGEX(.*)
+Link: <https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-contextREGEX(.*)
+
+{
+    "A": {
+        "S": {
+            "type": "Property",
+            "value": {
+                "coordinates": [
+                    1,
+                    2
+                ],
+                "type": 1
+            }
+        },
+        "type": "Property",
+        "value": 1
+    },
+    "id": "urn:ngsi-ld:T:E2",
+    "type": "T"
+}
+
+
+--TEARDOWN--
+brokerStop CB
+dbDrop CB
