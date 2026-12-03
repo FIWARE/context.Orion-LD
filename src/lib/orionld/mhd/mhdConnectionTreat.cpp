@@ -423,6 +423,12 @@ static bool payloadParseAndExtractSpecialFields(bool* contextToBeCashedP)
       orionldError(OrionldBadRequestData, "Not a JSON Array nor Object nor a String", "@context", 400);
       return false;
     }
+
+    if ((cNodeP->type == KjArray) && (cNodeP->value.firstChildP == NULL))
+    {
+      orionldError(OrionldBadRequestData, "Empty JSON Array", "@context", 400);
+      return false;
+    }
   }
 
   return true;
@@ -524,13 +530,21 @@ static void coreContextToResponse(KjNode* responseP)
       {
         // Last item must be the core context
         KjNode* lastP = contextP->value.firstChildP;
-        while (lastP->next != NULL)
-          lastP = lastP->next;
-
-        if (strcmp(lastP->value.s, coreContextUrl) != 0)
+        if (lastP == NULL)
         {
           KjNode* coreContextNodeP = kjString(orionldState.kjsonP, NULL, coreContextUrl);
           kjChildAdd(contextP, coreContextNodeP);
+        }
+        else
+        {
+          while (lastP->next != NULL)
+            lastP = lastP->next;
+
+          if ((lastP->type != KjString) || (strcmp(lastP->value.s, coreContextUrl) != 0))
+          {
+            KjNode* coreContextNodeP = kjString(orionldState.kjsonP, NULL, coreContextUrl);
+            kjChildAdd(contextP, coreContextNodeP);
+          }
         }
       }
     }
@@ -1336,16 +1350,31 @@ MHD_Result mhdConnectionTreat(void)
         int arrayItems = 0;
         orionldContextSimplify(orionldState.payloadContextNode, &arrayItems);
 
-        if ((arrayItems == 1) && (orionldState.payloadContextNode->value.firstChildP->type == KjString))
+        if (arrayItems == 0)
+        {
+          // All array items were Core Context URLs; replace the emptied KjArray with a named Core Context string.
+          orionldState.payloadContextNode = kjString(orionldState.kjsonP, "@context", coreContextUrl);
+          if (orionldState.payloadContextNode == NULL)
+          {
+            orionldError(OrionldInternalError, "Out of memory", NULL, 500);
+            goto respond;
+          }
+          orionldState.contextP = orionldCoreContextP;
+          allDone = true;
+        }
+        else if ((arrayItems == 1) && (orionldState.payloadContextNode->value.firstChildP != NULL) &&
+                 (orionldState.payloadContextNode->value.firstChildP->type == KjString))
         {
           KT_T(KtContextInBody, "@context is an array with a single URI inside - flattening");
-          orionldState.payloadContextNode = orionldState.payloadContextNode->value.firstChildP;
+          orionldState.payloadContextNode       = orionldState.payloadContextNode->value.firstChildP;
+          orionldState.payloadContextNode->name = (char*) "@context";
           orionldState.contextP = orionldContextFromUrl(orionldState.payloadContextNode->value.s, orionldState.payloadContextNode->value.s);
           if (orionldState.contextP == NULL)
           {
             KT_W("Unable to resolve @context '%s'", orionldState.payloadContextNode->value.s);
-            orionldError(OrionldLdContextNotAvailable, "Unable to resolve @context", orionldState.payloadContextNode->value.s, 504);
-            return MHD_YES;
+            if (orionldState.pd.status < 300)
+              orionldError(OrionldLdContextNotAvailable, "Unable to resolve @context", orionldState.payloadContextNode->value.s, 504);
+            goto respond;
           }
           KT_T(KtContextInBody, "All done: orionldState.contextP->url: '%s'", orionldState.contextP->url);
           allDone = true;
