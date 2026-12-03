@@ -48,6 +48,7 @@ extern "C"
 #include "orionld/context/orionldContextItemExpand.h"            // orionldContextItemExpand
 #include "orionld/context/orionldAttributeExpand.h"              // orionldAttributeExpand
 #include "orionld/context/orionldSubAttributeExpand.h"           // orionldSubAttributeExpand
+#include "orionld/serviceRoutines/orionldPatchAttribute.h"       // orionldPatchAttribute
 #include "orionld/serviceRoutines/orionldPatchEntity2.h"         // orionldPatchEntity2
 #include "orionld/payloadCheck/PCHECK.h"                         // PCHECK_*
 #include "orionld/payloadCheck/pcheckName.h"                     // pCheckName
@@ -446,10 +447,53 @@ inline bool pCheckAttributeNull(const char* entityId, KjNode* attrP)
 
 // -----------------------------------------------------------------------------
 //
+// isPartialAttributeMerge -
+//
+// Only merge-patch routes (PATCH /entities/{id} and PATCH /entities/{id}/attrs/{attrId})
+// preserve an existing attribute's stored value when omitted from the request. Full
+// replacement/append routes overwrite the stored attribute and therefore require a value
+// field even when attributeExisted is true.
+//
+// Without a REST service (an internal caller, e.g. the DDS topic notification, which runs
+// orionldPatchAttribute directly) nothing changes: the stored value is kept.
+//
+static bool isPartialAttributeMerge(void)
+{
+  if (orionldState.serviceP == NULL)
+    return true;
+
+  return ((orionldState.serviceP->serviceRoutine == orionldPatchEntity2) ||
+          (orionldState.serviceP->serviceRoutine == orionldPatchAttribute));
+}
+
+
+
+// -----------------------------------------------------------------------------
+//
+// missingFieldError - "Missing /<field>/ field for <attrType>", "at creation time" if the attribute is new
+//
+static void missingFieldError(const char* field, const char* attrType, const char* attrName, bool attributeExisted)
+{
+  char title[128];
+
+  snprintf(title, sizeof(title), "Missing /%s/ field for %s%s", field, attrType, (attributeExisted == false)? " at creation time" : "");
+  orionldError(OrionldBadRequestData, title, attrName, 400);
+}
+
+
+
+// -----------------------------------------------------------------------------
+//
 // valueAndTypeCheck -
 //
 bool valueAndTypeCheck(KjNode* attrP, OrionldAttributeType attributeType, bool attributeExisted)
 {
+  //
+  // Replace and append overwrite the stored attribute, so they need its value too - except with noOverwrite,
+  // which leaves an existing attribute untouched
+  //
+  bool    keepsStored  = (isPartialAttributeMerge() == true) || (orionldState.uriParamOptions.noOverwrite == true);
+  bool    requireValue = (attributeExisted == false) || (keepsStored == false);
   KjNode* valueP       = kjLookup(attrP, "value");
   KjNode* objectP      = kjLookup(attrP, "object");
   KjNode* languageMapP = kjLookup(attrP, "languageMap");
@@ -478,9 +522,9 @@ bool valueAndTypeCheck(KjNode* attrP, OrionldAttributeType attributeType, bool a
       orionldError(OrionldBadRequestData, "Forbidden field for a Property: json", attrP->name, 400);
       return false;
     }
-    else if ((valueP == NULL) && (attributeExisted == false))  // Attribute is new but the value is missing
+    else if ((valueP == NULL) && (requireValue == true))
     {
-      orionldError(OrionldBadRequestData, "Missing /value/ field for Property at creation time", attrP->name, 400);
+      missingFieldError("value", "Property", attrP->name, attributeExisted);
       return false;
     }
   }
@@ -506,9 +550,9 @@ bool valueAndTypeCheck(KjNode* attrP, OrionldAttributeType attributeType, bool a
       orionldError(OrionldBadRequestData, "Forbidden field for a GeoProperty: json", attrP->name, 400);
       return false;
     }
-    else if ((valueP == NULL) && (attributeExisted == false))  // Attribute is new but the value is missing
+    else if ((valueP == NULL) && (requireValue == true))
     {
-      orionldError(OrionldBadRequestData, "Missing /value/ field for GeoProperty at creation time", attrP->name, 400);
+      missingFieldError("value", "GeoProperty", attrP->name, attributeExisted);
       return false;
     }
   }
@@ -534,9 +578,9 @@ bool valueAndTypeCheck(KjNode* attrP, OrionldAttributeType attributeType, bool a
       orionldError(OrionldBadRequestData, "Forbidden field for a Relationship: json", attrP->name, 400);
       return false;
     }
-    else if ((objectP == NULL) && (attributeExisted == false))  // Attribute is new but the value is missing
+    else if ((objectP == NULL) && (requireValue == true))
     {
-      orionldError(OrionldBadRequestData, "Missing /object/ field for Relationship at creation time", attrP->name, 400);
+      missingFieldError("object", "Relationship", attrP->name, attributeExisted);
       return false;
     }
 
@@ -564,9 +608,9 @@ bool valueAndTypeCheck(KjNode* attrP, OrionldAttributeType attributeType, bool a
       orionldError(OrionldBadRequestData, "Forbidden field for a LanguageProperty: json", attrP->name, 400);
       return false;
     }
-    else if ((languageMapP == NULL) && (attributeExisted == false))  // Attribute is new but the value is missing
+    else if ((languageMapP == NULL) && (requireValue == true))
     {
-      orionldError(OrionldBadRequestData, "Missing /languageMap/ field for LanguageProperty at creation time", attrP->name, 400);
+      missingFieldError("languageMap", "LanguageProperty", attrP->name, attributeExisted);
       return false;
     }
 
@@ -594,9 +638,9 @@ bool valueAndTypeCheck(KjNode* attrP, OrionldAttributeType attributeType, bool a
       orionldError(OrionldBadRequestData, "Forbidden field for a VocabProperty: json", attrP->name, 400);
       return false;
     }
-    else if ((vocabP == NULL) && (attributeExisted == false))  // Attribute is new but the value is missing
+    else if ((vocabP == NULL) && (requireValue == true))
     {
-      orionldError(OrionldBadRequestData, "Missing /vocab/ field for VocabProperty at creation time", attrP->name, 400);
+      missingFieldError("vocab", "VocabProperty", attrP->name, attributeExisted);
       return false;
     }
 
@@ -624,13 +668,23 @@ bool valueAndTypeCheck(KjNode* attrP, OrionldAttributeType attributeType, bool a
       orionldError(OrionldBadRequestData, "Forbidden field for a JsonProperty: vocab", attrP->name, 400);
       return false;
     }
-    else if ((jsonP == NULL) && (attributeExisted == false))  // Attribute is new but the value is missing
+    else if ((jsonP == NULL) && (requireValue == true))
     {
-      orionldError(OrionldBadRequestData, "Missing /json/ field for JsonProperty at creation time", attrP->name, 400);
+      missingFieldError("json", "JsonProperty", attrP->name, attributeExisted);
       return false;
     }
 
     valueP = jsonP;  // For test of null at  the end of the function
+  }
+
+  if ((attributeType == NoAttributeType) && (requireValue == true))
+  {
+    orionldError(OrionldBadRequestData,
+                 (attributeExisted == false) ? "Missing value/object/languageMap field for Attribute at creation time"
+                                             : "Missing value/object/languageMap field for Attribute",
+                 attrP->name,
+                 400);
+    return false;
   }
 
   if ((valueP != NULL) && (valueP->type == KjNull))
