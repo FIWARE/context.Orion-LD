@@ -44,11 +44,15 @@ extern "C"
 //
 static bool datasetIdMatch(const char* datasetId)
 {
+  if (datasetId == NULL)
+    return false;
+
   if (orionldState.in.datasetIdList.items > 0)
   {
     for (int ix = 0; ix < orionldState.in.datasetIdList.items; ix++)
     {
-      if (strcmp(datasetId, orionldState.in.datasetIdList.array[ix]) == 0)
+      if ((orionldState.in.datasetIdList.array[ix] != NULL) &&
+          (strcmp(datasetId, orionldState.in.datasetIdList.array[ix]) == 0))
         return true;
     }
   }
@@ -107,7 +111,7 @@ void datasetTemporalEntityFix(KjNode* entityP)
       instanceNext = instanceP->next;
 
       KjNode*     datasetIdP = kjLookup(instanceP, "datasetId");
-      const char* datasetId  = (datasetIdP != NULL) ? datasetIdP->value.s : "@none";
+      const char* datasetId  = ((datasetIdP != NULL) && (datasetIdP->type == KjString)) ? datasetIdP->value.s : "@none";
 
       if (datasetIdMatch(datasetId) == false)
         kjChildRemove(attrP, instanceP);

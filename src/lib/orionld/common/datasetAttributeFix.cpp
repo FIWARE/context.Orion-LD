@@ -44,11 +44,15 @@ extern "C"
 //
 static bool datasetIdMatch(const char* datasetId)
 {
+  if (datasetId == NULL)
+    return false;
+
   if (orionldState.in.datasetIdList.items > 0)
   {
     for (int ix = 0; ix < orionldState.in.datasetIdList.items; ix++)
     {
-      if (strcmp(datasetId, orionldState.in.datasetIdList.array[ix]) == 0)
+      if ((orionldState.in.datasetIdList.array[ix] != NULL) &&
+          (strcmp(datasetId, orionldState.in.datasetIdList.array[ix]) == 0))
         return true;
     }
   }
@@ -84,7 +88,7 @@ void datasetAttributeFix(KjNode* entityP, KjNode* attrP)
       next = attrInstanceP->next;
 
       KjNode*     datasetIdP = kjLookup(attrInstanceP, "datasetId");
-      const char* datasetId  = (datasetIdP != NULL)? datasetIdP->value.s : "@none";
+      const char* datasetId  = ((datasetIdP != NULL) && (datasetIdP->type == KjString))? datasetIdP->value.s : "@none";
 
       KT_T(KtDatasetId, "This instance has the datasetId '%s'", datasetId);
 
@@ -118,7 +122,7 @@ void datasetAttributeFix(KjNode* entityP, KjNode* attrP)
     KT_T(KtDatasetId, "It's an object - keep or remove the entire attribute");
 
     KjNode*     datasetIdP = kjLookup(attrP, "datasetId");
-    const char* datasetId  = (datasetIdP != NULL)? datasetIdP->value.s : "@none";
+    const char* datasetId  = ((datasetIdP != NULL) && (datasetIdP->type == KjString))? datasetIdP->value.s : "@none";
 
     KT_T(KtDatasetId, "The datasetId of the attribute instance is '%s'", datasetId);
 

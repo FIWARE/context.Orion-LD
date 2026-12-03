@@ -890,15 +890,39 @@ static bool pCheckEntityIdParam(void)
 //
 static bool datasetIdList(void)
 {
-  int items = commaCount(orionldState.uriParams.datasetId) + 1;
+  int   items     = commaCount(orionldState.uriParams.datasetId) + 1;
+  char* arraysDup = kaStrdup(&orionldState.kalloc, orionldState.uriParams.datasetId);
+
+  if (arraysDup == NULL)
+  {
+    KT_E("Out of memory (duplicating /datasetId/ URI param)");
+    orionldError(OrionldInternalError, "Out of memory", "duplicating /datasetId/ URI param", 500);
+    return false;
+  }
 
   orionldState.in.datasetIdList.items = items;
   orionldState.in.datasetIdList.array = (char**) kaAlloc(&orionldState.kalloc, sizeof(char*) * items);
 
-  int splitItems = kStringSplit(orionldState.uriParams.datasetId, ',', orionldState.in.datasetIdList.array, items);
+  if (orionldState.in.datasetIdList.array == NULL)
+  {
+    KT_E("Out of memory (allocating a /datasetId/ array of %d char pointers)", items);
+    orionldError(OrionldInternalError, "Out of memory", "allocating the array for /datasetId/ URI param", 500);
+    return false;
+  }
 
-  if (splitItems != items)
-    KT_X(1, "BUG - splitItems must be == items");
+  // Split on ',' preserving empty elements so the item count matches commaCount+1
+  int   splitItems = 0;
+  char* p          = arraysDup;
+  orionldState.in.datasetIdList.array[splitItems++] = p;
+  while (*p != 0)
+  {
+    if (*p == ',')
+    {
+      *p = 0;
+      orionldState.in.datasetIdList.array[splitItems++] = p + 1;
+    }
+    ++p;
+  }
 
   for (int item = 0; item < items; item++)
   {

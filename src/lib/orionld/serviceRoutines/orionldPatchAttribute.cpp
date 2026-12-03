@@ -139,12 +139,20 @@ static void attributeMerge(KjNode* dbAttrP, KjNode* incomingP, KjNode* addedV, K
       continue;
     }
 
+    // datasetId must never enter md as a sub-attribute.
+    if (strcmp(subAttrP->name, "datasetId") == 0)
+    {
+      subAttrP = next;
+      continue;
+    }
+
     bool isValue = false;
 
     if      (strcmp(subAttrP->name, "value")       == 0)  { isValue = true; }
     else if (strcmp(subAttrP->name, "object")      == 0)  { isValue = true; }
     else if (strcmp(subAttrP->name, "languageMap") == 0)  { isValue = true; }
     else if (strcmp(subAttrP->name, "vocab")       == 0)  { isValue = true; }
+    else if (strcmp(subAttrP->name, "json")        == 0)  { isValue = true; }
 
     //
     // Just a change in the "value"
@@ -241,6 +249,38 @@ char* dbModelEntityTypeExtract(KjNode* dbEntityP)
 
 
 
+// -----------------------------------------------------------------------------
+//
+// datasetIdLookup - find the datasetId of the incoming attribute, if any
+//
+// The payload is either an attribute (a JSON Object) or, in the simplified format, a value.
+// An array is a set of attribute instances, and not a value, if all its items are
+// objects and at least one of them has a datasetId (see multiAttributeArray).
+//
+static KjNode* datasetIdLookup(KjNode* payloadP)
+{
+  if (payloadP->type == KjObject)
+    return kjLookup(payloadP, "datasetId");
+
+  if (payloadP->type != KjArray)
+    return NULL;
+
+  KjNode* datasetIdP = NULL;
+
+  for (KjNode* itemP = payloadP->value.firstChildP; itemP != NULL; itemP = itemP->next)
+  {
+    if (itemP->type != KjObject)
+      return NULL;
+
+    if (datasetIdP == NULL)
+      datasetIdP = kjLookup(itemP, "datasetId");
+  }
+
+  return datasetIdP;
+}
+
+
+
 // ----------------------------------------------------------------------------
 //
 // orionldPatchAttribute -
@@ -315,6 +355,7 @@ bool orionldPatchAttribute(void)
   orionldState.wildcard[1] = orionldState.in.pathAttrExpanded;
   char longAttrNameEq[512];
   strncpy(longAttrNameEq, orionldState.in.pathAttrExpanded, sizeof(longAttrNameEq) - 1);
+  longAttrNameEq[sizeof(longAttrNameEq) - 1] = 0;
   dotForEq(longAttrNameEq);
 
   //
@@ -344,6 +385,30 @@ bool orionldPatchAttribute(void)
 //      return ddsEntityCreateFromAttribute(orionldState.requestTree, entityId, orionldState.in.pathAttrExpanded);
 
     orionldError(OrionldResourceNotFound, "Entity Not Found", entityId, 404);
+    return false;
+  }
+
+  //
+  // PATCH /entities/{entityId}/attrs/{attrId} does not implement datasetId instances.
+  // Validate a malformed datasetId first (400), otherwise reject the request cleanly
+  // with 501.
+  //
+  KjNode* datasetIdNodeP = datasetIdLookup(orionldState.requestTree);
+  if (datasetIdNodeP != NULL)
+  {
+    if (datasetIdNodeP->type != KjString)
+    {
+      orionldError(OrionldBadRequestData, "Invalid JSON type - not a string", "datasetId", 400);
+      return false;
+    }
+
+    if (pCheckUri(datasetIdNodeP->value.s, "datasetId", true) == false)
+      return false;
+
+    orionldError(OrionldOperationNotSupported,
+                 "Not Implemented",
+                 "datasetId instances are not supported by PATCH /entities/{entityId}/attrs/{attrId}",
+                 501);
     return false;
   }
 
@@ -451,6 +516,12 @@ bool orionldPatchAttribute(void)
         if (entityType != NULL)
         {
           KjNode* finalApiEntityWithSysAttrsP = dbModelToApiEntity2(dbEntityP, true, RF_NORMALIZED, NULL, false, &orionldState.pd);
+          if (finalApiEntityWithSysAttrsP == NULL)
+          {
+            if (orionldState.httpStatusCode < 400)
+              orionldError(OrionldInternalError, "Database Error", entityId, 500);
+            return false;
+          }
 
           // We need the "Incoming Entity", we have just an attribute ...
           KjNode* attributeNodeP = incomingP;
