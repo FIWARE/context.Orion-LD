@@ -65,7 +65,19 @@ char* qVariableFix(char* varPathIn, bool forDb, bool* isMdP, char** detailsP)
   else if (strcmp(varPathIn, "modifiedAt") == 0)    return (char*) "modDate";
 
   char   qVar[1024];
+
+  //
+  // strncpy does not null-terminate when the source fills qVar, so bound the length
+  // first: reject an over-long attribute path (the caller turns a NULL return into a
+  // 400) and always terminate the copy before the strchr/strlen below.
+  //
+  if (strlen(varPathIn) >= sizeof(qVar))
+  {
+    *detailsP = (char*) "q attribute path too long";
+    return NULL;
+  }
   strncpy(qVar, varPathIn, sizeof(qVar) - 1);
+  qVar[sizeof(qVar) - 1] = 0;
   char*  attrPath     = qVar;
   char*  valuePath    = NULL;
   bool   isMd         = false;
