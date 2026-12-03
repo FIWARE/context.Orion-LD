@@ -203,7 +203,7 @@ KjNode* dbModelToApiEntity2(KjNode* dbEntityP, bool sysAttrs, OrionldRenderForma
 
   if (attrsP == NULL)
   {
-    KjNode* attrsP = kjObject(orionldState.kjsonP, "attrs");
+    attrsP = kjObject(orionldState.kjsonP, "attrs");
     kjChildAdd(dbEntityP, attrsP);
   }
 

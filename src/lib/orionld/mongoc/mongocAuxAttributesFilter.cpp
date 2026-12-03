@@ -22,10 +22,13 @@
 *
 * Author: Ken Zangelin
 */
+#include <stdio.h>                                               // snprintf
+#include <string.h>                                              // strlen, memcpy
 #include <bson/bson.h>                                           // bson_t, ...
 
 extern "C"
 {
+#include "kalloc/kaAlloc.h"                                      // kaAlloc
 #include "kjson/KjNode.h"                                        // KjNode
 }
 
@@ -38,11 +41,37 @@ extern "C"
 
 // -----------------------------------------------------------------------------
 //
+// mongocAuxAttrPathBuild - "prefix" + attribute name (with dots replaced), on the stack buffer if it fits
+//
+char* mongocAuxAttrPathBuild(char* stackBuf, size_t stackSize, const char* prefix, size_t prefixLen, const char* name, int* outLen)
+{
+  size_t nameLen = strlen(name);
+  size_t total   = prefixLen + nameLen;
+  char*  buf     = stackBuf;
+
+  if (total + 1 > stackSize)
+  {
+    buf = kaAlloc(&orionldState.kalloc, total + 1);
+    if (buf == NULL)
+      return NULL;
+  }
+
+  memcpy(buf, prefix, prefixLen);
+  memcpy(buf + prefixLen, name, nameLen + 1);
+  dotForEq(buf + prefixLen);
+  *outLen = (int) total;
+  return buf;
+}
+
+
+
+// -----------------------------------------------------------------------------
+//
 // mongocAuxAttributesFilter -
 //
 bool mongocAuxAttributesFilter(bson_t* mongoFilterP, StringArray* attrList, bson_t* projectionP, const char* geojsonGeometry, bool entityIdsOnly)
 {
-  char    path[512];  // Assuming 512 is always enough ...
+  char    pathBuf[512];
   bson_t  exists;
   bool    geojsonGeometryToProjection = (geojsonGeometry == NULL)? false : true;  // if GEOJSON, the "geometry" must be present
 
@@ -61,34 +90,33 @@ bool mongocAuxAttributesFilter(bson_t* mongoFilterP, StringArray* attrList, bson
   bson_t array;
   bson_init(&array);
 
-  char num[3] = { '0', '0', 0 };
-  int  numLen = 1;
+  char num[16];
+  int  arrayIdx = 0;
 
   //
   // First "attrs.X"
   //
   for (int ix = 0; ix < attrList->items; ix++)
   {
-    int    len = snprintf(path, sizeof(path) - 1, "attrs.%s", attrList->array[ix]);
-    bson_t attrExists;
+    int   len  = 0;
+    char* path = mongocAuxAttrPathBuild(pathBuf, sizeof(pathBuf), "attrs.", 6, attrList->array[ix], &len);
+    if (path == NULL)
+    {
+      bson_destroy(&array);
+      bson_destroy(&exists);
+      return false;
+    }
 
+    bson_t attrExists;
     bson_init(&attrExists);
-    dotForEq(&path[6]);
 
     bson_append_document(&attrExists, path, len, &exists);
 
     if (entityIdsOnly == false)
       bson_append_bool(projectionP, path, len, true);
 
-    bson_append_document(&array, &num[2-numLen], numLen, &attrExists);
-
-    num[1] += 1;
-    if (((ix + 1) % 10) == 0)
-    {
-      num[1] = '0';
-      num[0] += 1;
-      numLen = 2;
-    }
+    int numLen = snprintf(num, sizeof(num), "%d", arrayIdx++);
+    bson_append_document(&array, num, numLen, &attrExists);
 
     bson_destroy(&attrExists);
 
@@ -103,27 +131,25 @@ bool mongocAuxAttributesFilter(bson_t* mongoFilterP, StringArray* attrList, bson
   //
   if (entityIdsOnly == false)
   {
-    int offset = attrList->items;
     for (int ix = 0; ix < attrList->items; ix++)
     {
-      int    len = snprintf(path, sizeof(path) - 1, "@datasets.%s", attrList->array[ix]);
-      bson_t attrExists;
+      int   len  = 0;
+      char* path = mongocAuxAttrPathBuild(pathBuf, sizeof(pathBuf), "@datasets.", 10, attrList->array[ix], &len);
+      if (path == NULL)
+      {
+        bson_destroy(&array);
+        bson_destroy(&exists);
+        return false;
+      }
 
+      bson_t attrExists;
       bson_init(&attrExists);
-      dotForEq(&path[10]);
 
       bson_append_document(&attrExists, path, len, &exists);
       bson_append_bool(projectionP, path, len, true);
 
-      bson_append_document(&array, &num[2-numLen], numLen, &attrExists);
-
-      num[1] += 1;
-      if (((offset + ix + 1) % 10) == 0)
-      {
-        num[1] = '0';
-        num[0] += 1;
-        numLen = 2;
-      }
+      int numLen = snprintf(num, sizeof(num), "%d", arrayIdx++);
+      bson_append_document(&array, num, numLen, &attrExists);
 
       bson_destroy(&attrExists);
     }
@@ -134,8 +160,14 @@ bool mongocAuxAttributesFilter(bson_t* mongoFilterP, StringArray* attrList, bson
 
   if (geojsonGeometryToProjection == true)
   {
-    int len = snprintf(path, sizeof(path) - 1, "attrs.%s", geojsonGeometry);
-    dotForEq(&path[6]);
+    int   len  = 0;
+    char* path = mongocAuxAttrPathBuild(pathBuf, sizeof(pathBuf), "attrs.", 6, geojsonGeometry, &len);
+    if (path == NULL)
+    {
+      bson_destroy(&exists);
+      return false;
+    }
+
     bson_append_bool(projectionP, path, len, true);
     orionldState.geoPropertyFromProjection = true;
 
