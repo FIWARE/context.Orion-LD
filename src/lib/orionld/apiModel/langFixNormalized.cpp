@@ -40,6 +40,28 @@ extern "C"
 //
 void langFixNormalized(KjNode* attrP, KjNode* typeP, KjNode* languageMapP, const char* lang)
 {
+  //
+  // A LanguageProperty may be stored without a 'value', or with a non-object 'value'
+  // (languageMapP NULL or not an Object). Handle that by falling back to the same
+  // empty-map Property representation used when no matching language key exists.
+  //
+  if ((languageMapP == NULL) || (languageMapP->type != KjObject))
+  {
+    if (languageMapP != NULL)
+    {
+      languageMapP->type    = KjString;
+      languageMapP->value.s = (char*) "empty languageMap";
+      languageMapP->name    = (char*) "value";
+    }
+    else
+    {
+      kjChildAdd(attrP, kjString(orionldState.kjsonP, "value", "empty languageMap"));
+    }
+
+    typeP->value.s = (char*) "Property";
+    return;
+  }
+
   KjNode* valueP = kjLookup(languageMapP, lang);
   if (valueP == NULL)
     valueP = kjLookup(languageMapP, "@none");
