@@ -196,12 +196,17 @@ static bool pCheckTypeFromContext(KjNode* attrP, OrionldContextItem* attrContext
       {
         //
         // Deletion?
-        // Should only be valid for merge+patch ops ...
+        // Only valid on merge-patch routes that explicitly accept urn:ngsi-ld:null.
         //
         if (strcmp(attrP->value.s, "urn:ngsi-ld:null") == 0)
         {
-          attrP->type = KjNull;
-          return true;
+          if ((orionldState.serviceP != NULL) &&
+              ((orionldState.serviceP->options & ORIONLD_SERVICE_OPTION_ACCEPT_JSONLD_NULL) != 0))
+          {
+            attrP->type    = KjNull;
+            attrP->value.i = 0;
+            return true;
+          }
         }
 
         orionldError(OrionldBadRequestData, "Invalid ISO8601 timestamp", errorString, 400);
@@ -696,6 +701,12 @@ bool datasetIdCheck(KjNode* datasetIdP)
     return false;
   }
 
+  if (strcmp(datasetIdP->value.s, "urn:ngsi-ld:null") == 0)
+  {
+    orionldError(OrionldBadRequestData, "Invalid value for /datasetId/", datasetIdP->value.s, 400);
+    return false;
+  }
+
   if (pCheckUri(datasetIdP->value.s, datasetIdP->name, true) == false)
     return false;
 
@@ -1179,7 +1190,7 @@ static bool pCheckAttributeObject
     // Check for Deletion -
     // FIXME: Change ORIONLD_SERVICE_OPTION_ACCEPT_JSONLD_NULL for ... ORIONLD_SERVICE_OPTION_xxxxx
     //
-    if ((orionldState.serviceP->options & ORIONLD_SERVICE_OPTION_ACCEPT_JSONLD_NULL) != 0)
+    if ((orionldState.serviceP != NULL) && ((orionldState.serviceP->options & ORIONLD_SERVICE_OPTION_ACCEPT_JSONLD_NULL) != 0))
     {
       if (deletionWithTypePresent(attrP, typeP) == true)
         return true;
@@ -1363,13 +1374,35 @@ static bool pCheckAttributeObject
 
     if ((fieldP->type == KjString) && (strcmp(fieldP->value.s, "urn:ngsi-ld:null") == 0))
     {
-      KT_T(KtAttrNames, "Marking '%s' of '%s' for REMOVAL", fieldP->name, attrP->name);
-      fieldP->type = KjNull;
+      bool acceptNull = (orionldState.serviceP != NULL) &&
+                        ((orionldState.serviceP->options & ORIONLD_SERVICE_OPTION_ACCEPT_JSONLD_NULL) != 0);
+
+      //
+      // Whole-attribute deletion via value/object/... is handled before this loop
+      // by deletionWith[out]TypePresent. Never convert structural attribute fields
+      // (languageMap, datasetId, value, ...) to KjNull here on merge-patch routes, or
+      // they would bypass the value checks that follow on merge-patch routes.
+      //
+      bool structuralField =
+        (strcmp(fieldP->name, "value")       == 0) ||
+        (strcmp(fieldP->name, "object")      == 0) ||
+        (strcmp(fieldP->name, "languageMap") == 0) ||
+        (strcmp(fieldP->name, "vocab")       == 0) ||
+        (strcmp(fieldP->name, "json")        == 0) ||
+        (strcmp(fieldP->name, "type")        == 0) ||
+        (strcmp(fieldP->name, "datasetId")   == 0);
+
+      if ((acceptNull == false) || (structuralField == false))
+      {
+        KT_T(KtAttrNames, "Marking '%s' of '%s' for REMOVAL", fieldP->name, attrP->name);
+        fieldP->type    = KjNull;
+        fieldP->value.i = 0;
+      }
     }
 
     if (fieldP->type == KjNull)
     {
-      if ((orionldState.serviceP->options & ORIONLD_SERVICE_OPTION_ACCEPT_JSONLD_NULL) == 0)
+      if ((orionldState.serviceP == NULL) || ((orionldState.serviceP->options & ORIONLD_SERVICE_OPTION_ACCEPT_JSONLD_NULL) == 0))
       {
         char errorString[512];
         snprintf(errorString, sizeof(errorString),
@@ -1377,6 +1410,12 @@ static bool pCheckAttributeObject
                  entityId, attrP->name, fieldP->name);
         KT_E("%s", errorString);
         orionldError(OrionldBadRequestData, "Bad Input", errorString, 400);
+        return false;
+      }
+
+      if (strcmp(fieldP->name, "datasetId") == 0)
+      {
+        orionldError(OrionldBadRequestData, "Invalid JSON type - not a string", fieldP->name, 400);
         return false;
       }
 
@@ -1703,8 +1742,12 @@ bool pCheckAttribute
   // "Direct" Deletion?
   if ((attrP->type == KjString) && (strcmp(attrP->value.s, "urn:ngsi-ld:null") == 0))
   {
+    if ((orionldState.serviceP == NULL) || ((orionldState.serviceP->options & ORIONLD_SERVICE_OPTION_ACCEPT_JSONLD_NULL) == 0))
+      return pCheckAttributeNull(entityId, attrP);
+
     KT_T(KtAttrNames, "Marking '%s' for REMOVAL", attrP->name);
-    attrP->type = KjNull;
+    attrP->type    = KjNull;
+    attrP->value.i = 0;
     return true;
   }
 
