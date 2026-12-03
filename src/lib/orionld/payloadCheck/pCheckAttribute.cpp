@@ -1170,6 +1170,9 @@ static bool pCheckAttributeObject
   OrionldAttributeType  attributeType = NoAttributeType;
   KjNode*               typeP;
 
+  // Reject an empty {} attribute/sub-attribute object up front, before type detection.
+  PCHECK_OBJECT_EMPTY(attrP, 0, "Empty attribute object is not allowed", attrP->name, 400);
+
   // Check for errors in the input payload for the attribute type
   if (pCheckAttributeType(attrP, &typeP, false) == false)
     return false;
@@ -1261,6 +1264,9 @@ static bool pCheckAttributeObject
         return false;
       }
     }
+
+    // Normalize JSON-LD alias @type -> type after isGeoJsonValue/isJsonLiteral so @json literals keep @type.
+    typeP->name = (char*) "type";
 
     if ((attrTypeFromDb != NoAttributeType) && (attributeType != attrTypeFromDb))
     {
