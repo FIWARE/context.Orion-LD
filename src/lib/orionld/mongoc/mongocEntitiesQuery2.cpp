@@ -22,6 +22,7 @@
 *
 * Author: Ken Zangelin
 */
+#include <stdio.h>                                               // snprintf
 #include <unistd.h>                                              // NULL
 
 extern "C"
@@ -30,6 +31,7 @@ extern "C"
 #include "kjson/KjNode.h"                                        // KjNode
 #include "kjson/kjBuilder.h"                                     // kjArray, ...
 #include "kjson/kjLookup.h"                                      // kjLookup
+#include "kjson/kjChildCount.h"                                  // kjChildCount
 }
 
 #include "orionld/types/OrionldGeoInfo.h"                        // OrionldGeoInfo
@@ -39,6 +41,7 @@ extern "C"
 #include "orionld/common/orionldError.h"                         // orionldError
 #include "orionld/common/traceLevels.h"                          // StMongoc
 #include "orionld/common/dotForEq.h"                             // dotForEq
+#include "orionld/mongoc/mongocAuxAttributesFilter.h"            // mongocAuxAttrPathBuild
 #include "orionld/mongoc/mongocWriteLog.h"                       // MONGOC_RLOG - FIXME: change name to mongocLog.h
 #include "orionld/mongoc/mongocConnectionGet.h"                  // mongocConnectionGet
 #include "orionld/mongoc/mongocKjTreeToBson.h"                   // mongocKjTreeToBson
@@ -134,7 +137,7 @@ static bool entitySelectorFilter(bson_t* mongoFilterP, KjNode* entitySelectorLis
 //
 static bool attributesFilter(bson_t* mongoFilterP, KjNode* attrArray, bson_t* projectionP, const char* geojsonGeometry)
 {
-  char    path[512];  // Assuming 512 is always enough for the attribute path (attrs.$ATTR_LONG_NAME)
+  char    pathBuf[512];
   bson_t  exists;
   bool    geojsonGeometryToProjection = (geojsonGeometry == NULL)? false : true;  // if GEOJSON, the "geometry" must be present
 
@@ -148,8 +151,7 @@ static bool attributesFilter(bson_t* mongoFilterP, KjNode* attrArray, bson_t* pr
   // { $or: [ { attrs.A1: {$exists: 1} }, { attrs.A2: {$exists: 1} }, { @datasets.A1: {$exists: 1}}, { @datasets.A2: {$exists: 1}} ] }
   //
 
-  char   num[3]   = { '0', '0', 0 };
-  int    numLen   = 1;
+  char   num[16];
   bson_t array;
   int    indexInArray  = 0;  // Need this for the order number in the array 'array'
 
@@ -160,24 +162,23 @@ static bool attributesFilter(bson_t* mongoFilterP, KjNode* attrArray, bson_t* pr
   //
   for (KjNode* attrP = attrArray->value.firstChildP; attrP != NULL; attrP = attrP->next)
   {
-    int    len = snprintf(path, sizeof(path) - 1, "attrs.%s", attrP->value.s);
-    bson_t attrExists;
+    int   len  = 0;
+    char* path = mongocAuxAttrPathBuild(pathBuf, sizeof(pathBuf), "attrs.", 6, attrP->value.s, &len);
+    if (path == NULL)
+    {
+      bson_destroy(&array);
+      bson_destroy(&exists);
+      return false;
+    }
 
+    bson_t attrExists;
     bson_init(&attrExists);
-    dotForEq(&path[6]);
 
     bson_append_document(&attrExists, path, len, &exists);
     bson_append_bool(projectionP, path, len, true);
 
-    bson_append_document(&array, &num[2-numLen], numLen, &attrExists);
-
-    num[1] += 1;
-    if (((indexInArray + 1) % 10) == 0)
-    {
-      num[1] = '0';
-      num[0] += 1;
-      numLen = 2;
-    }
+    int numLen = snprintf(num, sizeof(num), "%d", indexInArray);
+    bson_append_document(&array, num, numLen, &attrExists);
 
     bson_destroy(&attrExists);
 
@@ -194,24 +195,23 @@ static bool attributesFilter(bson_t* mongoFilterP, KjNode* attrArray, bson_t* pr
   //
   for (KjNode* attrP = attrArray->value.firstChildP; attrP != NULL; attrP = attrP->next)
   {
-    int    len = snprintf(path, sizeof(path) - 1, "@datasets.%s", attrP->value.s);
-    bson_t attrExists;
+    int   len  = 0;
+    char* path = mongocAuxAttrPathBuild(pathBuf, sizeof(pathBuf), "@datasets.", 10, attrP->value.s, &len);
+    if (path == NULL)
+    {
+      bson_destroy(&array);
+      bson_destroy(&exists);
+      return false;
+    }
 
+    bson_t attrExists;
     bson_init(&attrExists);
-    dotForEq(&path[10]);
 
     bson_append_document(&attrExists, path, len, &exists);
     bson_append_bool(projectionP, path, len, true);
 
-    bson_append_document(&array, &num[2-numLen], numLen, &attrExists);
-
-    num[1] += 1;
-    if (((indexInArray + 1) % 10) == 0)
-    {
-      num[1] = '0';
-      num[0] += 1;
-      numLen = 2;
-    }
+    int numLen = snprintf(num, sizeof(num), "%d", indexInArray);
+    bson_append_document(&array, num, numLen, &attrExists);
 
     bson_destroy(&attrExists);
     ++indexInArray;
@@ -222,8 +222,14 @@ static bool attributesFilter(bson_t* mongoFilterP, KjNode* attrArray, bson_t* pr
 
   if (geojsonGeometryToProjection == true)
   {
-    int len = snprintf(path, sizeof(path) - 1, "attrs.%s", geojsonGeometry);
-    dotForEq(&path[6]);
+    int   len  = 0;
+    char* path = mongocAuxAttrPathBuild(pathBuf, sizeof(pathBuf), "attrs.", 6, geojsonGeometry, &len);
+    if (path == NULL)
+    {
+      bson_destroy(&exists);
+      return false;
+    }
+
     bson_append_bool(projectionP, path, len, true);
     orionldState.geoPropertyFromProjection = true;
 
@@ -256,6 +262,12 @@ KjNode* mongocEntitiesQuery2
   int64_t*         countP
 )
 {
+  if ((attrsArray != NULL) && (kjChildCount(attrsArray) > 99))
+  {
+    orionldError(OrionldBadRequestData, "Too many attributes", "maximum is 99", 400);
+    return NULL;
+  }
+
   bson_t                mongoFilter;
   const bson_t*         mongoDocP;
   mongoc_cursor_t*      mongoCursorP;

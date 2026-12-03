@@ -38,6 +38,14 @@ extern "C"
 
 // -----------------------------------------------------------------------------
 //
+// mongocAuxAttrPathBuild -
+//
+extern char* mongocAuxAttrPathBuild(char* stackBuf, size_t stackSize, const char* prefix, size_t prefixLen, const char* name, int* outLen);
+
+
+
+// -----------------------------------------------------------------------------
+//
 // mongocAuxAttributesFilter -
 //
 extern bool mongocAuxAttributesFilter(bson_t* mongoFilterP, StringArray* attrList, bson_t* projectionP, const char* geojsonGeometry, bool entityIdsOnly);
