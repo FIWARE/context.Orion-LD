@@ -887,7 +887,7 @@ static bool isGeoJsonValue(KjNode* valueP)
 
     if (strcmp(nodeP->name, "type") == 0)
     {
-      if (orionldGeometryFromString(nodeP->value.s) != GeoNoGeometry)
+      if ((nodeP->type == KjString) && (orionldGeometryFromString(nodeP->value.s) != GeoNoGeometry))
         typePresent = true;
     }
     else if (strcmp(nodeP->name, "coordinates") == 0)
