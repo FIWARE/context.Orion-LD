@@ -107,7 +107,7 @@ void datasetTemporalEntityFix(KjNode* entityP)
       instanceNext = instanceP->next;
 
       KjNode*     datasetIdP = kjLookup(instanceP, "datasetId");
-      const char* datasetId  = (datasetIdP != NULL) ? datasetIdP->value.s : "@none";
+      const char* datasetId  = ((datasetIdP != NULL) && (datasetIdP->type == KjString)) ? datasetIdP->value.s : "@none";
 
       if (datasetIdMatch(datasetId) == false)
         kjChildRemove(attrP, instanceP);
