@@ -1,0 +1,236 @@
+# Copyright 2026 FIWARE Foundation e.V.
+#
+# This file is part of Orion-LD Context Broker.
+#
+# Orion-LD Context Broker is free software: you can redistribute it and/or
+# modify it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# Orion-LD Context Broker is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero
+# General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with Orion-LD Context Broker. If not, see http://www.gnu.org/licenses/.
+#
+# For those usages not covered by this license please contact with
+# orionld at fiware dot org
+
+# VALGRIND_READY - to mark the test ready for valgrindTestSuite.sh
+
+--NAME--
+The value of an attribute is required on replace and append, also when the attribute exists
+
+--SHELL-INIT--
+dbInit CB
+orionldStart CB -experimental
+
+--SHELL--
+
+#
+# 01. Create E1 with an attribute A, value 1
+# 02. POST /entities/E1/attrs with A without value - see 400
+# 03. PATCH /entities/E1/attrs with A without value - see 400
+# 04. Batch update of E1 with A without value - see 207 with an error for E1
+# 05. PATCH /entities/E1 (merge-patch) with A without value, with observedAt - see 204
+# 06. GET E1 - see A with value 1 and observedAt
+# 07. POST /entities/E1/attrs?options=noOverwrite with A without value and a new B - see 207, B appended
+# 08. GET E1 - see A untouched and B
+#
+
+echo "01. Create E1 with an attribute A, value 1"
+echo "=========================================="
+orionCurl --url /ngsi-ld/v1/entities -X POST --payload '{"id": "urn:ngsi-ld:T:E1", "type": "T", "A": {"type": "Property", "value": 1}}'
+echo
+echo
+
+
+echo "02. POST /entities/E1/attrs with A without value - see 400"
+echo "=========================================================="
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1/attrs -X POST --payload '{"A": {"type": "Property"}}'
+echo
+echo
+
+
+echo "03. PATCH /entities/E1/attrs with A without value - see 400"
+echo "==========================================================="
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1/attrs -X PATCH --payload '{"A": {"type": "Property"}}'
+echo
+echo
+
+
+echo "04. Batch update of E1 with A without value - see 207 with an error for E1"
+echo "=========================================================================="
+orionCurl --url /ngsi-ld/v1/entityOperations/update -X POST --payload '[{"id": "urn:ngsi-ld:T:E1", "type": "T", "A": {"type": "Property"}}]'
+echo
+echo
+
+
+echo "05. PATCH /entities/E1 (merge-patch) with A without value, with observedAt - see 204"
+echo "===================================================================================="
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1 -X PATCH --payload '{"A": {"type": "Property", "observedAt": "2026-01-01T00:00:00.000Z"}}'
+echo
+echo
+
+
+echo "06. GET E1 - see A with value 1 and observedAt"
+echo "=============================================="
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1
+echo
+echo
+
+
+echo "07. POST /entities/E1/attrs?options=noOverwrite with A without value and a new B - see 207, B appended"
+echo "======================================================================================================"
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1/attrs?options=noOverwrite -X POST --payload '{"A": {"type": "Property"}, "B": {"type": "Property", "value": 2}}'
+echo
+echo
+
+
+echo "08. GET E1 - see A untouched and B"
+echo "=================================="
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1
+echo
+echo
+
+
+--REGEXPECT--
+01. Create E1 with an attribute A, value 1
+==========================================
+HTTP/1.1 201 Created
+Content-Length: 0
+Date: REGEX(.*)
+Location: /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1
+
+
+
+02. POST /entities/E1/attrs with A without value - see 400
+==========================================================
+HTTP/1.1 400 Bad Request
+Content-Length: 164
+Content-Type: application/json
+Date: REGEX(.*)
+
+{
+    "detail": "https://uri.etsi.org/ngsi-ld/default-context/A",
+    "title": "Missing /value/ field for Property",
+    "type": "https://uri.etsi.org/ngsi-ld/errors/BadRequestData"
+}
+
+
+03. PATCH /entities/E1/attrs with A without value - see 400
+===========================================================
+HTTP/1.1 400 Bad Request
+Content-Length: 164
+Content-Type: application/json
+Date: REGEX(.*)
+
+{
+    "detail": "https://uri.etsi.org/ngsi-ld/default-context/A",
+    "title": "Missing /value/ field for Property",
+    "type": "https://uri.etsi.org/ngsi-ld/errors/BadRequestData"
+}
+
+
+04. Batch update of E1 with A without value - see 207 with an error for E1
+==========================================================================
+HTTP/1.1 207 Multi-Status
+Content-Length: 260
+Content-Type: application/json
+Date: REGEX(.*)
+
+{
+    "errors": [
+        {
+            "entityId": "urn:ngsi-ld:T:E1",
+            "error": {
+                "detail": "https://uri.etsi.org/ngsi-ld/default-context/A",
+                "status": 400,
+                "title": "Missing /value/ field for Property at creation time",
+                "type": "https://uri.etsi.org/ngsi-ld/errors/BadRequestData"
+            }
+        }
+    ],
+    "success": []
+}
+
+
+05. PATCH /entities/E1 (merge-patch) with A without value, with observedAt - see 204
+====================================================================================
+HTTP/1.1 204 No Content
+Date: REGEX(.*)
+
+
+
+06. GET E1 - see A with value 1 and observedAt
+==============================================
+HTTP/1.1 200 OK
+Content-Length: 110
+Content-Type: application/json
+Date: REGEX(.*)
+Link: <https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-contextREGEX(.*)
+
+{
+    "A": {
+        "observedAt": "2026-01-01T00:00:00.000Z",
+        "type": "Property",
+        "value": 1
+    },
+    "id": "urn:ngsi-ld:T:E1",
+    "type": "T"
+}
+
+
+07. POST /entities/E1/attrs?options=noOverwrite with A without value and a new B - see 207, B appended
+======================================================================================================
+HTTP/1.1 207 Multi-Status
+Content-Length: 141
+Content-Type: application/json
+Date: REGEX(.*)
+Link: <https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-contextREGEX(.*)
+
+{
+    "notUpdated": [
+        {
+            "attributes": [
+                "A"
+            ],
+            "detail": "overwrite is not allowed",
+            "statusCode": 400,
+            "title": "attribute already exists"
+        }
+    ],
+    "updated": [
+        "B"
+    ]
+}
+
+
+08. GET E1 - see A untouched and B
+==================================
+HTTP/1.1 200 OK
+Content-Length: 144
+Content-Type: application/json
+Date: REGEX(.*)
+Link: <https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-contextREGEX(.*)
+
+{
+    "A": {
+        "observedAt": "2026-01-01T00:00:00.000Z",
+        "type": "Property",
+        "value": 1
+    },
+    "B": {
+        "type": "Property",
+        "value": 2
+    },
+    "id": "urn:ngsi-ld:T:E1",
+    "type": "T"
+}
+
+
+--TEARDOWN--
+brokerStop CB
+dbDrop CB
