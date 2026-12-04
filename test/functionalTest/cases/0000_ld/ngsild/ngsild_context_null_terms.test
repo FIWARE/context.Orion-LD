@@ -1,0 +1,268 @@
+# Copyright 2026 FIWARE Foundation e.V.
+#
+# This file is part of Orion-LD Context Broker.
+#
+# Orion-LD Context Broker is free software: you can redistribute it and/or
+# modify it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# Orion-LD Context Broker is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero
+# General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with Orion-LD Context Broker. If not, see http://www.gnu.org/licenses/.
+#
+# For those usages not covered by this license please contact with
+# orionld at fiware dot org
+
+# VALGRIND_READY - to mark the test ready for valgrindTestSuite.sh
+
+
+--NAME--
+JSON-LD null in a user @context: null term, null @id, null @type, null keywords, term without @id, invalid @id/@type types
+
+--SHELL-INIT--
+dbInit CB
+orionldStart CB
+
+--SHELL--
+
+#
+# JSON-LD 1.1, 9.15 and 9.15.1: inside a @context, a term may be null, @id and @type may be null,
+# and the keywords @vocab, @base, @language, @direction may be null.
+# A null term (or one with a null @id) is decoupled - Orion-LD drops it from the user context,
+# so the name expands as if it wasn't there (core context, else the default URL).
+# A term without @id (e.g. { "@type": "@id" }) expands with @vocab - the default URL.
+#
+# 01. Create E1 with a user context holding all the valid null cases + a term without @id - see 201
+# 02. GET E1 without context - see P1, P2, P4 compacted (default URL) and P3 as http://example.org/P3
+# 03. Attempt to create E2 with a context term whose @id is a Number - see 400
+# 04. Attempt to create E2 with a context term whose @id is a Boolean - see 400
+# 05. Attempt to create E2 with a context term whose @id is an Object - see 400
+# 06. Attempt to create E2 with a context term whose @type is a Number - see 400
+# 07. GET E1 again - make sure the broker is still alive
+#
+
+echo "01. Create E1 with a user context holding all the valid null cases + a term without @id - see 201"
+echo "================================================================================================"
+payload='{
+  "id": "urn:ngsi-ld:T:E1",
+  "type": "T",
+  "P1": { "type": "Property", "value": 1 },
+  "P2": { "type": "Property", "value": 2 },
+  "P3": { "type": "Property", "value": 3 },
+  "P4": { "type": "Property", "value": "four" },
+  "@context": {
+    "@vocab": null,
+    "@base": null,
+    "@language": null,
+    "@direction": null,
+    "P1": null,
+    "P2": { "@id": null },
+    "P3": { "@id": "http://example.org/P3", "@type": null },
+    "P4": { "@type": "http://www.w3.org/2001/XMLSchema#string" }
+  }
+}'
+orionCurl --url /ngsi-ld/v1/entities --payload "$payload" -H "Content-Type: application/ld+json"
+echo
+echo
+
+
+echo "02. GET E1 without context - see P1, P2, P4 compacted (default URL) and P3 as http://example.org/P3"
+echo "==================================================================================================="
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1
+echo
+echo
+
+
+echo "03. Attempt to create E2 with a context term whose @id is a Number - see 400"
+echo "============================================================================"
+payload='{
+  "id": "urn:ngsi-ld:T:E2",
+  "type": "T",
+  "P1": { "type": "Property", "value": 1 },
+  "@context": { "P1": { "@id": 42 } }
+}'
+orionCurl --url /ngsi-ld/v1/entities --payload "$payload" -H "Content-Type: application/ld+json"
+echo
+echo
+
+
+echo "04. Attempt to create E2 with a context term whose @id is a Boolean - see 400"
+echo "============================================================================="
+payload='{
+  "id": "urn:ngsi-ld:T:E2",
+  "type": "T",
+  "P1": { "type": "Property", "value": 1 },
+  "@context": { "P1": { "@id": true } }
+}'
+orionCurl --url /ngsi-ld/v1/entities --payload "$payload" -H "Content-Type: application/ld+json"
+echo
+echo
+
+
+echo "05. Attempt to create E2 with a context term whose @id is an Object - see 400"
+echo "============================================================================="
+payload='{
+  "id": "urn:ngsi-ld:T:E2",
+  "type": "T",
+  "P1": { "type": "Property", "value": 1 },
+  "@context": { "P1": { "@id": { "a": 1 } } }
+}'
+orionCurl --url /ngsi-ld/v1/entities --payload "$payload" -H "Content-Type: application/ld+json"
+echo
+echo
+
+
+echo "06. Attempt to create E2 with a context term whose @type is a Number - see 400"
+echo "=============================================================================="
+payload='{
+  "id": "urn:ngsi-ld:T:E2",
+  "type": "T",
+  "P1": { "type": "Property", "value": 1 },
+  "@context": { "P1": { "@id": "http://example.org/P1", "@type": 7 } }
+}'
+orionCurl --url /ngsi-ld/v1/entities --payload "$payload" -H "Content-Type: application/ld+json"
+echo
+echo
+
+
+echo "07. GET E1 again - make sure the broker is still alive"
+echo "======================================================"
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1
+echo
+echo
+
+
+--REGEXPECT--
+01. Create E1 with a user context holding all the valid null cases + a term without @id - see 201
+================================================================================================
+HTTP/1.1 201 Created
+Content-Length: 0
+Date: REGEX(.*)
+Location: /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1
+
+
+
+02. GET E1 without context - see P1, P2, P4 compacted (default URL) and P3 as http://example.org/P3
+===================================================================================================
+HTTP/1.1 200 OK
+Content-Length: REGEX(.*)
+Content-Type: application/json
+Date: REGEX(.*)
+Link: <https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-contextREGEX(.*)
+
+{
+    "P1": {
+        "type": "Property",
+        "value": 1
+    },
+    "P2": {
+        "type": "Property",
+        "value": 2
+    },
+    "P4": {
+        "type": "Property",
+        "value": "four"
+    },
+    "http://example.org/P3": {
+        "type": "Property",
+        "value": 3
+    },
+    "id": "urn:ngsi-ld:T:E1",
+    "type": "T"
+}
+
+
+03. Attempt to create E2 with a context term whose @id is a Number - see 400
+============================================================================
+HTTP/1.1 400 Bad Request
+Content-Length: REGEX(.*)
+Content-Type: application/json
+Date: REGEX(.*)
+
+{
+    "detail": "P1",
+    "title": "Invalid @context - @id must be a JSON String or null",
+    "type": "https://uri.etsi.org/ngsi-ld/errors/BadRequestData"
+}
+
+
+04. Attempt to create E2 with a context term whose @id is a Boolean - see 400
+=============================================================================
+HTTP/1.1 400 Bad Request
+Content-Length: REGEX(.*)
+Content-Type: application/json
+Date: REGEX(.*)
+
+{
+    "detail": "P1",
+    "title": "Invalid @context - @id must be a JSON String or null",
+    "type": "https://uri.etsi.org/ngsi-ld/errors/BadRequestData"
+}
+
+
+05. Attempt to create E2 with a context term whose @id is an Object - see 400
+=============================================================================
+HTTP/1.1 400 Bad Request
+Content-Length: REGEX(.*)
+Content-Type: application/json
+Date: REGEX(.*)
+
+{
+    "detail": "P1",
+    "title": "Invalid @context - @id must be a JSON String or null",
+    "type": "https://uri.etsi.org/ngsi-ld/errors/BadRequestData"
+}
+
+
+06. Attempt to create E2 with a context term whose @type is a Number - see 400
+==============================================================================
+HTTP/1.1 400 Bad Request
+Content-Length: REGEX(.*)
+Content-Type: application/json
+Date: REGEX(.*)
+
+{
+    "detail": "P1",
+    "title": "Invalid @context - @type must be a JSON String or null",
+    "type": "https://uri.etsi.org/ngsi-ld/errors/BadRequestData"
+}
+
+
+07. GET E1 again - make sure the broker is still alive
+======================================================
+HTTP/1.1 200 OK
+Content-Length: REGEX(.*)
+Content-Type: application/json
+Date: REGEX(.*)
+Link: <https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-contextREGEX(.*)
+
+{
+    "P1": {
+        "type": "Property",
+        "value": 1
+    },
+    "P2": {
+        "type": "Property",
+        "value": 2
+    },
+    "P4": {
+        "type": "Property",
+        "value": "four"
+    },
+    "http://example.org/P3": {
+        "type": "Property",
+        "value": 3
+    },
+    "id": "urn:ngsi-ld:T:E1",
+    "type": "T"
+}
+
+
+--TEARDOWN--
+brokerStop CB
+dbDrop CB

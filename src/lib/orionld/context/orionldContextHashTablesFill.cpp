@@ -27,9 +27,10 @@
 extern "C"
 {
 #include "ktrace/kTrace.h"                                       // KT_*
+#include "kalloc/kaAlloc.h"                                      // kaAlloc
 #include "kalloc/kaStrdup.h"                                     // kaStrdup
 #include "khash/khash.h"                                         // KHashTable, KHashListItem, khashItemAdd, ...
-#include "kjson/KjNode.h"                                        // KjNode
+#include "kjson/KjNode.h"                                        // KjNode, kjValueType
 }
 
 #include "orionld/types/OrionldProblemDetails.h"                 // OrionldProblemDetails, orionldProblemDetailsFill
@@ -38,6 +39,7 @@ extern "C"
 #include "orionld/common/orionldState.h"                         // orionldState, kalloc
 #include "orionld/common/kallocGuard.h"                          // kallocGuardTake, kallocGuardGive
 #include "orionld/common/traceLevels.h"                          // KTrace levels
+#include "orionld/context/orionldCoreContext.h"                  // orionldDefaultUrl, orionldDefaultUrlLen
 #include "orionld/contextCache/orionldContextCache.h"            // ORIONLD_CONTEXT_CACHE_HASH_ARRAY_SIZE
 #include "orionld/context/orionldContextPrefixExpand.h"          // orionldContextPrefixExpand
 #include "orionld/context/orionldContextHashTablesFill.h"        // Own interface
@@ -75,6 +77,17 @@ static bool hashTablesFill(OrionldContext* contextP, KjNode* keyValueTree, Orion
       continue;
     }
 
+    //
+    // JSON-LD 1.1, 9.15: a term (or a keyword like @vocab, @base, @language) may be null.
+    // A null term is "decoupled" - it has no IRI mapping. Orion-LD drops it from the user context,
+    // so the name is expanded as if the term wasn't there (core context, else the default URL).
+    //
+    if (kvP->type == KjNull)
+    {
+      KT_T(KtContextItem, "Dropping the null term '%s' from the context", kvP->name);
+      continue;
+    }
+
     OrionldContextItem* hiP = (OrionldContextItem*) kaAlloc(kaP, sizeof(OrionldContextItem));
 
     hiP->name = kaStrdup(kaP, kvP->name);
@@ -84,18 +97,61 @@ static bool hashTablesFill(OrionldContext* contextP, KjNode* keyValueTree, Orion
       hiP->id = kvP->value.s;  // Will be allocated in pass II
     else if (kvP->type == KjObject)
     {
-      hiP->id = NULL;
+      KjNode* idP   = NULL;
+      KjNode* typeP = NULL;
 
       //
-      // Find @id, @type
+      // Find @id, @type - JSON-LD 1.1, 9.15.1: both may be null, otherwise they're strings
       //
       for (KjNode* itemP = kvP->value.firstChildP; itemP != NULL; itemP = itemP->next)
       {
-        if (strcmp(itemP->name, "@id") == 0)
-          hiP->id = itemP->value.s;  // Will be allocated in pass II
-        else if (strcmp(itemP->name, "@type") == 0)
-          hiP->type = kaStrdup(kaP, itemP->value.s);
+        if      (strcmp(itemP->name, "@id")   == 0)  idP   = itemP;
+        else if (strcmp(itemP->name, "@type") == 0)  typeP = itemP;
       }
+
+      if ((idP != NULL) && (idP->type != KjString) && (idP->type != KjNull))
+      {
+        KT_W("Bad Input (invalid JSON type for the @id of '%s': %s)", kvP->name, kjValueType(idP->type));
+        orionldProblemDetailsFill(pdP, OrionldBadRequestData, "Invalid @context - @id must be a JSON String or null", kvP->name, 400);
+        return false;
+      }
+
+      if ((typeP != NULL) && (typeP->type != KjString) && (typeP->type != KjNull))
+      {
+        KT_W("Bad Input (invalid JSON type for the @type of '%s': %s)", kvP->name, kjValueType(typeP->type));
+        orionldProblemDetailsFill(pdP, OrionldBadRequestData, "Invalid @context - @type must be a JSON String or null", kvP->name, 400);
+        return false;
+      }
+
+      // "@id": null - decoupled term, dropped (see the null term above)
+      if ((idP != NULL) && (idP->type == KjNull))
+      {
+        KT_T(KtContextItem, "Dropping the term '%s' with a null @id from the context", kvP->name);
+        continue;
+      }
+
+      // "@type": null - no type coercion
+      if ((typeP != NULL) && (typeP->type == KjString))
+        hiP->type = kaStrdup(kaP, typeP->value.s);
+
+      if (idP != NULL)
+        hiP->id = idP->value.s;  // Will be allocated in pass II
+      else if (orionldDefaultUrl != NULL)
+      {
+        //
+        // No @id - valid JSON-LD (e.g. { "@type": "@id" }): the term expands with @vocab.
+        // That's the default URL - the same IRI the term would get if it wasn't in the context at all,
+        // but the @type is kept.
+        //
+        int   nameLen = strlen(kvP->name);
+        char* id      = (char*) kaAlloc(&orionldState.kalloc, orionldDefaultUrlLen + nameLen + 1);
+
+        strcpy(id, orionldDefaultUrl);
+        strcpy(&id[orionldDefaultUrlLen], kvP->name);
+        hiP->id = id;  // Will be allocated in pass II
+      }
+      else
+        hiP->id = NULL;  // No default URL yet (it's the core context being loaded) - error below
     }
     else
     {
