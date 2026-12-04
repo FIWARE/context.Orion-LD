@@ -32,6 +32,7 @@ extern "C"
 #include "ktrace/kTrace.h"                                       // KT_*
 #include "ktrace/ktTraceLevelCheck.h"                            // ktTraceLevelCheck
 #include "kalloc/kaAlloc.h"                                      // kaAlloc
+#include "kalloc/kaStrdup.h"                                     // kaStrdup
 #include "kjson/kjRenderSize.h"                                  // kjFastRenderSize
 #include "kjson/kjRender.h"                                      // kjFastRender
 #include "kjson/kjBuilder.h"                                     // kjObject, kjArray, kjString, kjChildAdd, ...
@@ -996,24 +997,18 @@ int notificationSend(OrionldAlterationMatch* mAltP, double timestamp, CURL** cur
 
   if ((addLinkHeader == true) && (ngsiv2 == false))  // Add Link header - but not if NGSIv2 Cross Notification
   {
-    //
-    // The Link header buffer must live until the ioVec is handed to writev() in httpNotify(),
-    // which happens after this block closes, so the buffer must outlive this scope.
-    // The request arena lives until the notification has been sent, so allocate from it,
-    // matching how the other headers below (Ngsild-Tenant, receiverInfo) are allocated.
-    //
-    const int    linkHeaderSize = 512;
-    char*        linkHeader     = (char*) kaAlloc(&orionldState.kalloc, linkHeaderSize);
+    char         linkHeader[512];
     const char*  link = (subContext == NULL)? orionldCoreContextP->url : subContext;
 
-    if (linkHeader != NULL)
-    {
-      snprintf(linkHeader, linkHeaderSize, "Link: <%s>; rel=\"http://www.w3.org/ns/json-ld#context\"; type=\"application/ld+json\"\r\n", link);
+    snprintf(linkHeader, sizeof(linkHeader), "Link: <%s>; rel=\"http://www.w3.org/ns/json-ld#context\"; type=\"application/ld+json\"\r\n", link);
 
-      ioVec[headerIx].iov_base = linkHeader;
-      ioVec[headerIx].iov_len  = strlen(linkHeader);
-      ++headerIx;
-    }
+    //
+    // writev() reads the headers after this block has closed, so the Link header goes to the
+    // request arena, like the other headers below (Ngsild-Tenant, receiverInfo)
+    //
+    ioVec[headerIx].iov_base = kaStrdup(&orionldState.kalloc, linkHeader);
+    ioVec[headerIx].iov_len  = strlen(linkHeader);
+    ++headerIx;
   }
 
   //
