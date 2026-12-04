@@ -32,6 +32,7 @@ extern "C"
 #include "ktrace/kTrace.h"                                       // KT_*
 #include "ktrace/ktTraceLevelCheck.h"                            // ktTraceLevelCheck
 #include "kalloc/kaAlloc.h"                                      // kaAlloc
+#include "kalloc/kaStrdup.h"                                     // kaStrdup
 #include "kjson/kjRenderSize.h"                                  // kjFastRenderSize
 #include "kjson/kjRender.h"                                      // kjFastRender
 #include "kjson/kjBuilder.h"                                     // kjObject, kjArray, kjString, kjChildAdd, ...
@@ -1001,7 +1002,11 @@ int notificationSend(OrionldAlterationMatch* mAltP, double timestamp, CURL** cur
 
     snprintf(linkHeader, sizeof(linkHeader), "Link: <%s>; rel=\"http://www.w3.org/ns/json-ld#context\"; type=\"application/ld+json\"\r\n", link);
 
-    ioVec[headerIx].iov_base = linkHeader;
+    //
+    // writev() reads the headers after this block has closed, so the Link header goes to the
+    // request arena, like the other headers below (Ngsild-Tenant, receiverInfo)
+    //
+    ioVec[headerIx].iov_base = kaStrdup(&orionldState.kalloc, linkHeader);
     ioVec[headerIx].iov_len  = strlen(linkHeader);
     ++headerIx;
   }
