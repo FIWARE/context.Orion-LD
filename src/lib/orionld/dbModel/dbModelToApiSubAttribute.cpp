@@ -38,6 +38,7 @@ extern "C"
 #include "orionld/common/eqForDot.h"                             // eqForDot
 #include "orionld/common/numberToDate.h"                         // numberToDate
 #include "orionld/context/orionldContextItemAliasLookup.h"       // orionldContextItemAliasLookup
+#include "orionld/context/orionldVocabCompact.h"                 // orionldVocabCompact
 #include "orionld/dbModel/dbModelToObservedAt.h"                 // dbModelToObservedAt
 #include "orionld/dbModel/dbModelToUnitCode.h"                   // dbModelToUnitCode
 #include "orionld/dbModel/dbModelToObjectType.h"                 // dbModelToObjectType
@@ -84,8 +85,12 @@ void dbModelToApiSubAttribute(KjNode* dbSubAttrP)
   {
     if      (strcmp(typeP->value.s, "Relationship")       == 0) valueP->name = (char*) "object";
     else if (strcmp(typeP->value.s, "LanguageProperty")   == 0) valueP->name = (char*) "languageMap";
-    else if (strcmp(typeP->value.s, "VocabularyProperty") == 0) { valueP->name = (char*) "vocab"; typeP->value.s = (char*) "VocabProperty"; }
-    else if (strcmp(typeP->value.s, "VocabProperty")      == 0) valueP->name = (char*) "vocab";
+    else if ((strcmp(typeP->value.s, "VocabularyProperty") == 0) || (strcmp(typeP->value.s, "VocabProperty") == 0))
+    {
+      typeP->value.s = (char*) "VocabProperty";
+      valueP->name   = (char*) "vocab";
+      orionldVocabCompact(valueP, orionldState.contextP);
+    }
     else if (strcmp(typeP->value.s, "JsonProperty")       == 0) valueP->name = (char*) "json";
   }
 }
@@ -149,7 +154,11 @@ KjNode* dbModelToApiSubAttribute2(KjNode* dbSubAttributeP, bool sysAttrs, Orionl
     {
       if      (subAttrType == Relationship)        dbSubSubAttrP->name = (char*) "object";
       else if (subAttrType == LanguageProperty)    dbSubSubAttrP->name = (char*) "languageMap";
-      else if (subAttrType == VocabularyProperty)  dbSubSubAttrP->name = (char*) "vocab";
+      else if (subAttrType == VocabularyProperty)
+      {
+        dbSubSubAttrP->name = (char*) "vocab";
+        orionldVocabCompact(dbSubSubAttrP, orionldState.contextP);
+      }
       else if (subAttrType == JsonProperty)        dbSubSubAttrP->name = (char*) "json";
 
       kjChildAdd(subAttrP, dbSubSubAttrP);

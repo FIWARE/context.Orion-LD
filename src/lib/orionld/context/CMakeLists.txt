@@ -29,6 +29,7 @@ SET (SOURCES
     orionldContextHashTablesFill.cpp
     orionldContextDownload.cpp
     orionldContextItemAliasLookup.cpp
+    orionldVocabCompact.cpp
     orionldContextItemValueLookup.cpp
     orionldContextPrefixExpand.cpp
     orionldContextItemLookup.cpp

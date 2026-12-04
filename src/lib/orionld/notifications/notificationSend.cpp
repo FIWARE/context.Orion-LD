@@ -51,6 +51,7 @@ extern "C"
 #include "orionld/kjTree/kjEntityIdLookupInEntityArray.h"        // kjEntityIdLookupInEntityArray
 #include "orionld/context/orionldCoreContext.h"                  // orionldCoreContextP
 #include "orionld/context/orionldContextItemAliasLookup.h"       // orionldContextItemAliasLookup
+#include "orionld/context/orionldVocabCompact.h"                 // orionldVocabCompact
 #include "orionld/context/orionldContextItemExpand.h"            // orionldContextItemExpand
 #include "orionld/mqtt/mqttNotify.h"                             // mqttNotify
 #include "orionld/ws/wsNotify.h"                                 // wsNotify
@@ -324,18 +325,24 @@ static void attributeFix(KjNode* attrP, SubCacheItem* subP)
   //
   // If vocab-property, its value needs to be compacted
   //
+  // The same for the sub-attributes that are vocab-properties
+  //
   KjNode* vocabP = kjLookup(attrP, "vocab");
   if (vocabP != NULL)
+    orionldVocabCompact(vocabP, subP->contextP);
+
+  if (attrP->type == KjObject)
   {
-    if (vocabP->type == KjString)
-      vocabP->value.s = orionldContextItemAliasLookup(subP->contextP, vocabP->value.s, NULL, NULL);
-    else if (vocabP->type == KjArray)
+    for (KjNode* saP = attrP->value.firstChildP; saP != NULL; saP = saP->next)
     {
-      for (KjNode* wordP = vocabP->value.firstChildP; wordP != NULL; wordP = wordP->next)
-      {
-        if (wordP->type == KjString)
-          wordP->value.s = orionldContextItemAliasLookup(subP->contextP, wordP->value.s, NULL, NULL);
-      }
+      if ((saP->type != KjObject) || (strcmp(saP->name, "value") == 0) || (strcmp(saP->name, "json") == 0))
+        continue;  // Not a sub-attribute (the value of a Property or a JsonProperty can be any object)
+
+      KjNode* saTypeP  = kjLookup(saP, "type");
+      KjNode* saVocabP = kjLookup(saP, "vocab");
+
+      if ((saTypeP != NULL) && (saTypeP->type == KjString) && (strcmp(saTypeP->value.s, "VocabProperty") == 0) && (saVocabP != NULL))
+        orionldVocabCompact(saVocabP, subP->contextP);
     }
   }
 
