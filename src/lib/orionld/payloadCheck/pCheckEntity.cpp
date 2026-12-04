@@ -162,6 +162,8 @@ bool pCheckEntity
   KjNode*  dbAttrsP       // "attrs" member - all attributes - from database
 )
 {
+  PCHECK_OBJECT(entityP, 0, NULL, kjValueType(entityP->type), 400);
+
   // Remove builtin timestamps, if present
   KjNode* nodeP;
 
