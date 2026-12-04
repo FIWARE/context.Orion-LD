@@ -71,9 +71,9 @@ char* qVariableFix(char* varPathIn, bool forDb, bool* isMdP, char** detailsP)
   // first: reject an over-long attribute path (the caller turns a NULL return into a
   // 400) and always terminate the copy before the strchr/strlen below.
   //
-  if (strlen(varPathIn) >= sizeof(qVar))
+  if (strnlen(varPathIn, sizeof(qVar)) == sizeof(qVar))
   {
-    *detailsP = (char*) "q attribute path too long";
+    *detailsP = kaStrdup(&orionldState.kalloc, "q attribute path too long");
     return NULL;
   }
   strncpy(qVar, varPathIn, sizeof(qVar) - 1);

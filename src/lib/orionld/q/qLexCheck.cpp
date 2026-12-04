@@ -25,6 +25,7 @@
 extern "C"
 {
 #include "ktrace/kTrace.h"                                     // KT_*
+#include "kalloc/kaStrdup.h"                                   // kaStrdup
 }
 
 #include "orionld/types/QNode.h"                               // QNode
@@ -88,8 +89,8 @@ bool qLexCheck(QNode* qLexP, char** titleP, char** detailsP)
   //
   if (qLexP == NULL)
   {
-    *titleP   = (char*) "ngsi-ld query language: empty filter";
-    *detailsP = (char*) "no tokens in q";
+    *titleP   = kaStrdup(&orionldState.kalloc, "ngsi-ld query language: empty filter");
+    *detailsP = kaStrdup(&orionldState.kalloc, "no tokens in q");
     return false;
   }
 
