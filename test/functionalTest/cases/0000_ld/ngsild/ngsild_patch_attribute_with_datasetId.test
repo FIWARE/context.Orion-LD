@@ -34,8 +34,9 @@ orionldStart CB -experimental
 # 02. PATCH /entities/E1/attrs/A with a datasetId - see 501
 # 03. PATCH /entities/E1/attrs/A with a datasetId that is not a string - see 400
 # 04. PATCH /entities/E1/attrs/A with a datasetId that is not a URI - see 400
-# 05. PATCH /entities/E1/attrs/A without datasetId - see 204
-# 06. GET E1 - see A with value 3
+# 05. PATCH /entities/E1/attrs/A with urn:ngsi-ld:null as datasetId - see 400
+# 06. PATCH /entities/E1/attrs/A without datasetId - see 204
+# 07. GET E1 - see A with value 3
 #
 
 echo "01. Create E1 with an attribute A, value 1"
@@ -66,14 +67,21 @@ echo
 echo
 
 
-echo "05. PATCH /entities/E1/attrs/A without datasetId - see 204"
+echo "05. PATCH /entities/E1/attrs/A with urn:ngsi-ld:null as datasetId - see 400"
+echo "==========================================================================="
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1/attrs/A -X PATCH --payload '{"value": 2, "datasetId": "urn:ngsi-ld:null"}'
+echo
+echo
+
+
+echo "06. PATCH /entities/E1/attrs/A without datasetId - see 204"
 echo "=========================================================="
 orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1/attrs/A -X PATCH --payload '{"value": 3}'
 echo
 echo
 
 
-echo "06. GET E1 - see A with value 3"
+echo "07. GET E1 - see A with value 3"
 echo "==============================="
 orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1
 echo
@@ -132,14 +140,28 @@ Date: REGEX(.*)
 }
 
 
-05. PATCH /entities/E1/attrs/A without datasetId - see 204
+05. PATCH /entities/E1/attrs/A with urn:ngsi-ld:null as datasetId - see 400
+===========================================================================
+HTTP/1.1 400 Bad Request
+Content-Length: 129
+Content-Type: application/json
+Date: REGEX(.*)
+
+{
+    "detail": "urn:ngsi-ld:null",
+    "title": "Invalid value for /datasetId/",
+    "type": "https://uri.etsi.org/ngsi-ld/errors/BadRequestData"
+}
+
+
+06. PATCH /entities/E1/attrs/A without datasetId - see 204
 ==========================================================
 HTTP/1.1 204 No Content
 Date: REGEX(.*)
 
 
 
-06. GET E1 - see A with value 3
+07. GET E1 - see A with value 3
 ===============================
 HTTP/1.1 200 OK
 Content-Length: 70

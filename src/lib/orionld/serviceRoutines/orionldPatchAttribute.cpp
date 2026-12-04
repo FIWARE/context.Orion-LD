@@ -402,6 +402,12 @@ bool orionldPatchAttribute(void)
       return false;
     }
 
+    if (strcmp(datasetIdNodeP->value.s, "urn:ngsi-ld:null") == 0)
+    {
+      orionldError(OrionldBadRequestData, "Invalid value for /datasetId/", datasetIdNodeP->value.s, 400);
+      return false;
+    }
+
     if (pCheckUri(datasetIdNodeP->value.s, "datasetId", true) == false)
       return false;
 
