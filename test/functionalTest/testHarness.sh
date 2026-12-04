@@ -924,6 +924,8 @@ fi
 # - schema_lab_fiware_org_ld_context.jsonld (mirroring "https://schema.lab.fiware.org/ld/context")
 # - test-context-ngsi.jsonld                (mirroring the @context attached to github issue #922,
 #                                            "https://github.com/FIWARE/context.Orion-LD/files/7334895/test-context-ngsi.txt")
+# - temperature-sensor-context.jsonld       (replacing "https://raw.githubusercontent.com/fisuda/ngsi-ld-context/main/ngsi-context.jsonld",
+#                                            whose repo is deleted - rebuilt from the three terms the tests use)
 #
 if [ -d test/functionalTest/contexts ] && [ "$pushContexts" == "1" ]
 then
