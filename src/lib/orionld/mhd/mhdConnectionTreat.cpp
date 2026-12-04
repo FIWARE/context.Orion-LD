@@ -1366,8 +1366,10 @@ MHD_Result mhdConnectionTreat(void)
                  (orionldState.payloadContextNode->value.firstChildP->type == KjString))
         {
           KT_T(KtContextInBody, "@context is an array with a single URI inside - flattening");
+          char* contextName = orionldState.payloadContextNode->name;  // "@context" - kept for the flattened node
+
           orionldState.payloadContextNode       = orionldState.payloadContextNode->value.firstChildP;
-          orionldState.payloadContextNode->name = (char*) "@context";
+          orionldState.payloadContextNode->name = contextName;
           orionldState.contextP = orionldContextFromUrl(orionldState.payloadContextNode->value.s, orionldState.payloadContextNode->value.s);
           if (orionldState.contextP == NULL)
           {
