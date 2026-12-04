@@ -38,6 +38,7 @@ extern "C"
 #include "orionld/common/eqForDot.h"                             // eqForDot
 #include "orionld/common/numberToDate.h"                         // numberToDate
 #include "orionld/context/orionldContextItemAliasLookup.h"       // orionldContextItemAliasLookup
+#include "orionld/context/orionldVocabCompact.h"                 // orionldVocabCompact
 #include "orionld/dbModel/dbModelToObservedAt.h"                 // dbModelToObservedAt
 #include "orionld/dbModel/dbModelToUnitCode.h"                   // dbModelToUnitCode
 #include "orionld/dbModel/dbModelToObjectType.h"                 // dbModelToObjectType
@@ -87,6 +88,9 @@ void dbModelToApiSubAttribute(KjNode* dbSubAttrP)
     else if (strcmp(typeP->value.s, "VocabularyProperty") == 0) { valueP->name = (char*) "vocab"; typeP->value.s = (char*) "VocabProperty"; }
     else if (strcmp(typeP->value.s, "VocabProperty")      == 0) valueP->name = (char*) "vocab";
     else if (strcmp(typeP->value.s, "JsonProperty")       == 0) valueP->name = (char*) "json";
+
+    if (strcmp(typeP->value.s, "VocabProperty") == 0)  // VocabularyProperty has just been renamed
+      orionldVocabCompact(valueP, orionldState.contextP);
   }
 }
 
@@ -151,6 +155,9 @@ KjNode* dbModelToApiSubAttribute2(KjNode* dbSubAttributeP, bool sysAttrs, Orionl
       else if (subAttrType == LanguageProperty)    dbSubSubAttrP->name = (char*) "languageMap";
       else if (subAttrType == VocabularyProperty)  dbSubSubAttrP->name = (char*) "vocab";
       else if (subAttrType == JsonProperty)        dbSubSubAttrP->name = (char*) "json";
+
+      if (subAttrType == VocabularyProperty)
+        orionldVocabCompact(dbSubSubAttrP, orionldState.contextP);
 
       kjChildAdd(subAttrP, dbSubSubAttrP);
     }
