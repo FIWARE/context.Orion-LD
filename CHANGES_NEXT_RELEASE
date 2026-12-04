@@ -1,5 +1,5 @@
 ## Fixed Issues
-N/A
+  #XXXX - A user @context that uses JSON null where JSON-LD 1.1 allows it is now accepted, instead of being rejected with 400. JSON-LD 1.1 section 9.15 allows a term to be null, an expanded term definition's @id and @type to be null, and @vocab, @base, @language and @direction to be null. A null term and a term with a null @id are 'decoupled' and are dropped from the user context, so the name expands as if the term weren't there (core context, else the default URL). A null @type means no type coercion. A term definition with no @id, like { "@type": "xsd:string" }, is also valid JSON-LD, and expands with the default URL. Until now, a term defined as null was rejected as 'Invalid key-value in @context', and a term with a null or missing @id as 'NULL value for key in context'. Fixed a SEGFAULT along the way: an @id that was a Number or a Boolean was used as a char pointer, which killed the broker. Any @id or @type that is not a String or null is now a 400 'Invalid @context'
 
 ## New Features
 N/A
