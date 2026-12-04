@@ -28,13 +28,16 @@ extern "C"
 {
 #include "ktrace/kTrace.h"                                          // KT_*
 #include "kprom/kprom.h"                                            // kpromCounterInc
+#include "kalloc/kaStrdup.h"                                        // kaStrdup
 }
 
+#include "common/sem.h"                                             // cacheSemTake, cacheSemGive
 #include "orionld/types/SubCacheItem.h"                             // SubCacheItem
 #include "orionld/common/orionldState.h"                            // promNotifications, promNotificationsFailed, cSubCounters
 #include "orionld/common/traceLevels.h"                             // KTrace levels
 #include "orionld/mongoc/mongocSubCountersUpdate.h"                 // mongocSubCountersUpdate
-#include "orionld/subCache/subCacheItemCountersFlush.h"             // subCacheItemCountersFlush
+#include "orionld/subCache/subCacheItemLookup.h"                    // subCacheItemLookup
+#include "orionld/subCache/subCacheItemCountersFlush.h"             // subCacheItemCountersCapture, ...FlushDb
 #include "orionld/subCache/subCacheItemStatusSet.h"                 // subCacheItemStatusSet
 #include "orionld/notifications/notificationFailure.h"              // Own interface
 
@@ -44,38 +47,62 @@ extern "C"
 //
 // notificationFailure -
 //
+// 'subP' may be a per-request snapshot; the live cache item is owned by the subscription
+// cache and may have changed by the time of the write. Re-look it up by subId under the
+// cache semaphore and apply the counters/pause to the live item (if it still exists). The
+// database flush is done AFTER releasing the semaphore - it pops a mongoc client, which
+// must not block on a pool checkout while the cache semaphore is held.
+//
 void notificationFailure(SubCacheItem* subP, const char* errorReason, double notificationTime)
 {
-  KT_T(KtNotificationStats, "%s: notification failure (timestamp: %f)", subP->subId, notificationTime);
-  bool forcedToPause = false;
+  const char* subId = subP->subId;
 
-  subP->lastNotificationTime  = notificationTime;
-  subP->lastFailure           = notificationTime;
-  subP->consecutiveErrors    += 1;
-  subP->deltas.timesSent     += 1;
-  subP->deltas.timesFailed   += 1;
-
-  strncpy(subP->lastErrorReason, errorReason, sizeof(subP->lastErrorReason) - 1);
-
-  // Force the subscription into "paused" due to too many consecutive errors
-  if (subP->consecutiveErrors >= 3)
-  {
-    KT_T(KtNotificationStats, "%s: force the subscription into PAUSE due to 3 consecutive errors", subP->subId);
-    subCacheItemStatusSet(subP, "paused");
-    forcedToPause = true;
-  }
-
+  KT_T(KtNotificationStats, "%s: notification failure (timestamp: %f)", subId, notificationTime);
   kpromCounterInc(promNotifications);
   kpromCounterInc(promNotificationsFailed);
 
-  //
-  // Flush to the database? Always if the subscription was just paused - that is
-  // not a counter, it is a state change the next broker restart must see.
-  //
-  if (((cSubCounters != 0) && (subP->deltas.timesSent >= cSubCounters)) || (forcedToPause == true))
-    subCacheItemCountersFlush(orionldState.tenantP, subP, forcedToPause);
-  else
-    KT_T(KtNotificationStats, "%s: no counter flush (cSubCounters: %d, timesSent: %d)", subP->subId, cSubCounters, subP->deltas.timesSent);
+  SubCounters counters;
+  bool        flushDue = false;
+
+  cacheSemTake(__FUNCTION__, "notification failure - updating counters");
+
+  SubCacheItem* liveP = (orionldState.tenantP != NULL)? subCacheItemLookup(orionldState.tenantP->subCache, subId) : NULL;
+  if (liveP != NULL)
+  {
+    bool forcedToPause = false;
+
+    liveP->lastNotificationTime  = notificationTime;
+    liveP->lastFailure           = notificationTime;
+    liveP->consecutiveErrors    += 1;
+    liveP->deltas.timesSent     += 1;
+    liveP->deltas.timesFailed   += 1;
+
+    strncpy(liveP->lastErrorReason, errorReason, sizeof(liveP->lastErrorReason) - 1);
+
+    // Force the subscription into "paused" due to too many consecutive errors
+    if (liveP->consecutiveErrors >= 3)
+    {
+      KT_T(KtNotificationStats, "%s: force the subscription into PAUSE due to 3 consecutive errors", subId);
+      subCacheItemStatusSet(liveP, "paused");
+      forcedToPause = true;
+    }
+
+    //
+    // Flush to the database? Always if the subscription was just paused - that is
+    // not a counter, it is a state change the next broker restart must see.
+    //
+    if (((cSubCounters != 0) && (liveP->deltas.timesSent >= cSubCounters)) || (forcedToPause == true))
+    {
+      subCacheItemCountersCapture(liveP, forcedToPause, &counters);
+      counters.subId = kaStrdup(&orionldState.kalloc, counters.subId);  // must outlive the semaphore
+      flushDue = (counters.subId != NULL);
+    }
+  }
+
+  cacheSemGive(__FUNCTION__, "notification failure - updating counters");
+
+  if (flushDue == true)
+    subCacheItemCountersFlushDb(orionldState.tenantP, &counters);
 }
 
 

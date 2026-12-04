@@ -79,6 +79,12 @@ bool pgSubAttributeBuild
     }
   }
 
+  //
+  // VocabProperty sub-attributes are not kept in TRoE - as VocabProperty attributes (see pgAttributeBuild)
+  //
+  if ((type != NULL) && ((strcmp(type, "VocabProperty") == 0) || (strcmp(type, "VocabularyProperty") == 0)))
+    return true;
+
   pgSubAttributeAppend(subAttributesBuffer, instanceId, subAttributeNodeP->name, entityId, attrInstanceId, attrDatasetId, type, observedAt, unitCode, valueNodeP, object);
 
   return true;

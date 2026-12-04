@@ -81,7 +81,7 @@ static void timestampSet(KjNode* notificationP, const char* name, double timesta
 
 // -----------------------------------------------------------------------------
 //
-// subCacheItemCountersFlush - push the notification counters to the database
+// Flushing the notification counters
 //
 // The counters inside the subscription tree are what the DATABASE holds, and
 // 'deltas' is what has happened since. Flushing $inc's the deltas into the
@@ -89,21 +89,23 @@ static void timestampSet(KjNode* notificationP, const char* name, double timesta
 // otherwise the next flush would count them twice, and a reader summing tree +
 // deltas would see them twice until then.
 //
-void subCacheItemCountersFlush(OrionldTenant* tenantP, SubCacheItem* sciP, bool forcedToPause)
+// -----------------------------------------------------------------------------
+//
+// subCacheItemCountersCapture - IN-MEMORY part of the flush (see the header file about the cache semaphore)
+//
+void subCacheItemCountersCapture(SubCacheItem* sciP, bool forcedToPause, SubCounters* countersP)
 {
-  KT_T(KtNotificationStats, "%s: flushing the notification counters (timesSent: %d, timesFailed: %d)",
+  KT_T(KtNotificationStats, "%s: capturing the notification counters (timesSent: %d, timesFailed: %d)",
        sciP->subId, sciP->deltas.timesSent, sciP->deltas.timesFailed);
 
-  mongocSubCountersUpdate(tenantP,
-                          sciP->subId,
-                          sciP->ngsild,
-                          sciP->deltas.timesSent,
-                          sciP->deltas.timesFailed,
-                          0,
-                          sciP->lastNotificationTime,
-                          sciP->lastSuccess,
-                          sciP->lastFailure,
-                          forcedToPause);
+  countersP->subId                = sciP->subId;
+  countersP->ngsild               = sciP->ngsild;
+  countersP->timesSent            = sciP->deltas.timesSent;
+  countersP->timesFailed          = sciP->deltas.timesFailed;
+  countersP->lastNotificationTime = sciP->lastNotificationTime;
+  countersP->lastSuccess          = sciP->lastSuccess;
+  countersP->lastFailure          = sciP->lastFailure;
+  countersP->forcedToPause        = forcedToPause;
 
   KjNode* notificationP = kjLookup(sciP->subTree, "notification");
 
@@ -118,4 +120,38 @@ void subCacheItemCountersFlush(OrionldTenant* tenantP, SubCacheItem* sciP, bool 
 
   sciP->deltas.timesSent   = 0;
   sciP->deltas.timesFailed = 0;
+}
+
+
+
+// -----------------------------------------------------------------------------
+//
+// subCacheItemCountersFlushDb - DATABASE part of the flush (cache semaphore NOT held)
+//
+void subCacheItemCountersFlushDb(OrionldTenant* tenantP, const SubCounters* countersP)
+{
+  mongocSubCountersUpdate(tenantP,
+                          countersP->subId,
+                          countersP->ngsild,
+                          countersP->timesSent,
+                          countersP->timesFailed,
+                          0,
+                          countersP->lastNotificationTime,
+                          countersP->lastSuccess,
+                          countersP->lastFailure,
+                          countersP->forcedToPause);
+}
+
+
+
+// -----------------------------------------------------------------------------
+//
+// subCacheItemCountersFlush - capture + DB; does not take the cache semaphore
+//
+void subCacheItemCountersFlush(OrionldTenant* tenantP, SubCacheItem* sciP, bool forcedToPause)
+{
+  SubCounters counters;
+
+  subCacheItemCountersCapture(sciP, forcedToPause, &counters);
+  subCacheItemCountersFlushDb(tenantP, &counters);
 }

@@ -1,0 +1,225 @@
+# Copyright 2026 FIWARE Foundation e.V.
+#
+# This file is part of Orion-LD Context Broker.
+#
+# Orion-LD Context Broker is free software: you can redistribute it and/or
+# modify it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# Orion-LD Context Broker is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero
+# General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with Orion-LD Context Broker. If not, see http://www.gnu.org/licenses/.
+#
+# For those usages not covered by this license please contact with
+# orionld at fiware dot org
+
+
+# VALGRIND_READY - to mark the test ready for valgrindTestSuite.sh
+
+--NAME--
+datasetId list with empty items in the URI parameter, and non-string datasetId items in a query, give 400
+
+--SHELL-INIT--
+dbInit CB
+orionldStart CB -experimental
+
+--SHELL--
+
+#
+# 01. Create E1 with an attribute P with two instances - datasetId urn:ngsi-ld:dataset:d1 and the default instance
+# 02. GET E1 with ?datasetId=urn:ngsi-ld:dataset:d1 - see only that instance of P
+# 03. GET E1 with ?datasetId=urn:ngsi-ld:dataset:d1,,urn:ngsi-ld:dataset:d2 - see 400
+# 04. GET entities with ?datasetId=urn:ngsi-ld:dataset:d1,,urn:ngsi-ld:dataset:d2 - see 400
+# 05. GET entities with ?datasetId=,, - see 400
+# 06. POST /entityOperations/query with a datasetId array holding a number - see 400
+# 07. POST /entityOperations/query with a datasetId array holding urn:ngsi-ld:dataset:d1 - see E1 with only that instance of P
+#
+
+echo "01. Create E1 with an attribute P with two instances - datasetId urn:ngsi-ld:dataset:d1 and the default instance"
+echo "================================================================================================================"
+payload='{
+  "id": "urn:ngsi-ld:T:E1",
+  "type": "T",
+  "P": [
+    {
+      "type": "Property",
+      "value": 1,
+      "datasetId": "urn:ngsi-ld:dataset:d1"
+    },
+    {
+      "type": "Property",
+      "value": 2
+    }
+  ]
+}'
+orionCurl --url /ngsi-ld/v1/entities -X POST --payload "$payload"
+echo
+echo
+
+
+echo "02. GET E1 with ?datasetId=urn:ngsi-ld:dataset:d1 - see only that instance of P"
+echo "==============================================================================="
+orionCurl --url "/ngsi-ld/v1/entities/urn:ngsi-ld:T:E1?datasetId=urn:ngsi-ld:dataset:d1"
+echo
+echo
+
+
+echo "03. GET E1 with ?datasetId=urn:ngsi-ld:dataset:d1,,urn:ngsi-ld:dataset:d2 - see 400"
+echo "==================================================================================="
+orionCurl --url "/ngsi-ld/v1/entities/urn:ngsi-ld:T:E1?datasetId=urn:ngsi-ld:dataset:d1,,urn:ngsi-ld:dataset:d2"
+echo
+echo
+
+
+echo "04. GET entities with ?datasetId=urn:ngsi-ld:dataset:d1,,urn:ngsi-ld:dataset:d2 - see 400"
+echo "========================================================================================="
+orionCurl --url "/ngsi-ld/v1/entities?type=T&datasetId=urn:ngsi-ld:dataset:d1,,urn:ngsi-ld:dataset:d2"
+echo
+echo
+
+
+echo "05. GET entities with ?datasetId=,, - see 400"
+echo "============================================="
+orionCurl --url "/ngsi-ld/v1/entities?type=T&datasetId=,,"
+echo
+echo
+
+
+echo "06. POST /entityOperations/query with a datasetId array holding a number - see 400"
+echo "=================================================================================="
+payload='{
+  "type": "Query",
+  "entities": [ { "type": "T" } ],
+  "datasetId": [ 1 ]
+}'
+orionCurl --url /ngsi-ld/v1/entityOperations/query -X POST --payload "$payload"
+echo
+echo
+
+
+echo "07. POST /entityOperations/query with a datasetId array holding urn:ngsi-ld:dataset:d1 - see E1 with only that instance of P"
+echo "==========================================================================================================================="
+payload='{
+  "type": "Query",
+  "entities": [ { "type": "T" } ],
+  "datasetId": [ "urn:ngsi-ld:dataset:d1" ]
+}'
+orionCurl --url /ngsi-ld/v1/entityOperations/query -X POST --payload "$payload"
+echo
+echo
+
+
+--REGEXPECT--
+01. Create E1 with an attribute P with two instances - datasetId urn:ngsi-ld:dataset:d1 and the default instance
+================================================================================================================
+HTTP/1.1 201 Created
+Content-Length: 0
+Date: REGEX(.*)
+Location: /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1
+
+
+
+02. GET E1 with ?datasetId=urn:ngsi-ld:dataset:d1 - see only that instance of P
+===============================================================================
+HTTP/1.1 200 OK
+Content-Length: 107
+Content-Type: application/json
+Date: REGEX(.*)
+Link: <https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-contextREGEX(.*)
+
+{
+    "P": {
+        "datasetId": "urn:ngsi-ld:dataset:d1",
+        "type": "Property",
+        "value": 1
+    },
+    "id": "urn:ngsi-ld:T:E1",
+    "type": "T"
+}
+
+
+03. GET E1 with ?datasetId=urn:ngsi-ld:dataset:d1,,urn:ngsi-ld:dataset:d2 - see 400
+===================================================================================
+HTTP/1.1 400 Bad Request
+Content-Length: 109
+Content-Type: application/json
+Date: REGEX(.*)
+
+{
+    "detail": "no detail",
+    "title": "Invalid datasetId",
+    "type": "https://uri.etsi.org/ngsi-ld/errors/InternalError"
+}
+
+
+04. GET entities with ?datasetId=urn:ngsi-ld:dataset:d1,,urn:ngsi-ld:dataset:d2 - see 400
+=========================================================================================
+HTTP/1.1 400 Bad Request
+Content-Length: 109
+Content-Type: application/json
+Date: REGEX(.*)
+
+{
+    "detail": "no detail",
+    "title": "Invalid datasetId",
+    "type": "https://uri.etsi.org/ngsi-ld/errors/InternalError"
+}
+
+
+05. GET entities with ?datasetId=,, - see 400
+=============================================
+HTTP/1.1 400 Bad Request
+Content-Length: 109
+Content-Type: application/json
+Date: REGEX(.*)
+
+{
+    "detail": "no detail",
+    "title": "Invalid datasetId",
+    "type": "https://uri.etsi.org/ngsi-ld/errors/InternalError"
+}
+
+
+06. POST /entityOperations/query with a datasetId array holding a number - see 400
+==================================================================================
+HTTP/1.1 400 Bad Request
+Content-Length: 145
+Content-Type: application/json
+Date: REGEX(.*)
+
+{
+    "detail": "datasetId array item",
+    "title": "Invalid JSON Type (must be a JSON String)",
+    "type": "https://uri.etsi.org/ngsi-ld/errors/BadRequestData"
+}
+
+
+07. POST /entityOperations/query with a datasetId array holding urn:ngsi-ld:dataset:d1 - see E1 with only that instance of P
+===========================================================================================================================
+HTTP/1.1 200 OK
+Content-Length: 109
+Content-Type: application/json
+Date: REGEX(.*)
+Link: <https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-contextREGEX(.*)
+
+[
+    {
+        "P": {
+            "datasetId": "urn:ngsi-ld:dataset:d1",
+            "type": "Property",
+            "value": 1
+        },
+        "id": "urn:ngsi-ld:T:E1",
+        "type": "T"
+    }
+]
+
+
+--TEARDOWN--
+brokerStop CB
+dbDrop CB

@@ -137,6 +137,27 @@ static char* pathArrayJoin(char* out, char** compV, int components)
 
 // -----------------------------------------------------------------------------
 //
+// valueFieldName - the API name of the "value" field of an attribute or sub-attribute of a given type
+//
+static char* valueFieldName(KjNode* typeNodeP, char* valueName)
+{
+  if (typeNodeP->type != KjString)
+    return valueName;
+
+  const char* type = typeNodeP->value.s;
+
+  if (strcmp(type, "Relationship")       == 0) return (char*) "object";
+  if (strcmp(type, "LanguageProperty")   == 0) return (char*) "languageMap";
+  if (strcmp(type, "VocabProperty")      == 0) return (char*) "vocab";
+  if (strcmp(type, "VocabularyProperty") == 0) return (char*) "vocab";
+
+  return valueName;
+}
+
+
+
+// -----------------------------------------------------------------------------
+//
 // attributeValueNames -
 //
 static void attributeValueNames(KjNode* patchBase, int components, char** compV)
@@ -156,18 +177,7 @@ static void attributeValueNames(KjNode* patchBase, int components, char** compV)
     compV[2] = compv2;           // Set it back
 
     if (typeNodeP != NULL)
-    {
-      if (strcmp(typeNodeP->value.s, "Relationship") == 0)
-      {
-        KT_T(KtSR, "Changing 'value' for 'object' as '%s' is a Relationship", compV[0]);
-        compV[1] = (char*) "object";
-      }
-      else if (strcmp(typeNodeP->value.s, "LanguageProperty") == 0)
-      {
-        KT_T(KtSR, "Changing 'value' for 'languageMap' as '%s' is a LanguageProperty", compV[0]);
-        compV[1] = (char*) "languageMap";
-      }
-    }
+      compV[1] = valueFieldName(typeNodeP, compV[1]);
     else
       KT_T(KtSR, "Didn't find any attribute type!");
   }
@@ -183,18 +193,7 @@ static void attributeValueNames(KjNode* patchBase, int components, char** compV)
     compV[3] = compv3;           // Set it back
 
     if (typeNodeP != NULL)
-    {
-      if (strcmp(typeNodeP->value.s, "Relationship") == 0)
-      {
-        KT_T(KtSR, "Changing 'value' for 'object' as '%s' is a Sub-Relationship", compV[0]);
-        compV[2] = (char*) "object";
-      }
-      else if (strcmp(typeNodeP->value.s, "LanguageProperty") == 0)
-      {
-        KT_T(KtSR, "Changing 'value' for 'languageMap' as '%s' is a Sub-LanguageProperty", compV[0]);
-        compV[2] = (char*) "languageMap";
-      }
-    }
+      compV[2] = valueFieldName(typeNodeP, compV[2]);
   }
 }
 

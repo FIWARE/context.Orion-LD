@@ -42,6 +42,7 @@ extern "C"
 #include "orionld/common/eqForDot.h"                             // eqForDot
 #include "orionld/common/langStringExtract.h"                    // langValueFix
 #include "orionld/context/orionldContextItemAliasLookup.h"       // orionldContextItemAliasLookup
+#include "orionld/context/orionldVocabCompact.h"                 // orionldVocabCompact
 #include "orionld/serviceRoutines/orionldGetAttribute.h"         // orionldGetAttribute
 #include "orionld/types/OrionLdRestService.h"                    // OrionLdRestService
 #include "orionld/kjTree/kjTreeLog.h"                            // KT_TREE
@@ -183,16 +184,7 @@ void dbModelToApiAttribute(KjNode* dbAttrP, bool sysAttrs, bool eqsForDots)
       typeP->value.s = (char*) "VocabProperty";
       valueP->name   = (char*) "vocab";
 
-      if (valueP->type == KjString)
-        valueP->value.s = orionldContextItemAliasLookup(orionldState.contextP, valueP->value.s, NULL, NULL);
-      else if (valueP->type == KjArray)
-      {
-        for (KjNode* wordP = valueP->value.firstChildP; wordP != NULL; wordP = wordP->next)
-        {
-          if (wordP->type == KjString)
-            wordP->value.s = orionldContextItemAliasLookup(orionldState.contextP, wordP->value.s, NULL, NULL);
-        }
-      }
+      orionldVocabCompact(valueP, orionldState.contextP);
     }
   }
 
@@ -509,16 +501,7 @@ KjNode* dbModelToApiAttribute2(KjNode* dbAttrP, KjNode* datasetP, bool sysAttrs,
     {
       KjNode* valueP = kjLookup(dbAttrP, "value");
 
-      if (valueP->type == KjString)
-        valueP->value.s = orionldContextItemAliasLookup(orionldState.contextP, valueP->value.s, NULL, NULL);
-      else if (valueP->type == KjArray)
-      {
-        for (KjNode* wordP = valueP->value.firstChildP; wordP != NULL; wordP = wordP->next)
-        {
-          if (wordP->type == KjString)
-            wordP->value.s = orionldContextItemAliasLookup(orionldState.contextP, wordP->value.s, NULL, NULL);
-        }
-      }
+      orionldVocabCompact(valueP, orionldState.contextP);
 
       attrTypeNodeP->value.s = (char*) "VocabProperty";
 

@@ -205,6 +205,31 @@ bool orionldPostEntity(void)
   orionldState.entityTypeForTroe = entityType;
 
   //
+  // If the Entity ID or Type is present in the payload body, validate against the target entity and strip before processing attributes
+  //
+  KjNode* payloadIdP = kjLookup(orionldState.requestTree, "id");
+  if (payloadIdP != NULL)
+  {
+    if (strcmp(payloadIdP->value.s, entityId) != 0)
+    {
+      orionldError(OrionldBadRequestData, "Non-matching entity id in payload body", payloadIdP->value.s, 400);
+      return false;
+    }
+    kjChildRemove(orionldState.requestTree, payloadIdP);
+  }
+
+  KjNode* payloadTypeP = kjLookup(orionldState.requestTree, "type");
+  if (payloadTypeP != NULL)
+  {
+    if ((entityType != NULL) && (strcmp(payloadTypeP->value.s, entityType) != 0))
+    {
+      orionldError(OrionldBadRequestData, "Mismatching Entity::type in payload body", "Does not coincide with the Entity::type in the database", 400);
+      return false;
+    }
+    kjChildRemove(orionldState.requestTree, payloadTypeP);
+  }
+
+  //
   // If the Entity Type is present in the payload body ... need to make sure it's a match
   //
   if (orionldState.payloadTypeNode != NULL)

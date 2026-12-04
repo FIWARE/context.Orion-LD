@@ -101,6 +101,13 @@ bool dbModelFromApiAttribute(KjNode* attrP, KjNode* dbAttrsP, KjNode* attrAddedV
     return dbModelFromApiAttributeDatasetArray(attrP, dbAttrsP, attrAddedV, attrRemovedV, ignoreP, datasets, attrDotName);
   }
 
+  if (attrP->type != KjObject)
+  {
+    KT_W("Bad Input (attribute '%s' is not a JSON Object: %s)", attrP->name, kjValueType(attrP->type));
+    orionldError(OrionldBadRequestData, "Invalid attribute value type", attrP->name, 400);
+    return false;
+  }
+
   // Can also be datasetId without the attribute to be an array - just one instance BUT with a datasetId !
   KjNode* datasetIdP = kjLookup(attrP, "datasetId");
   if (datasetIdP != NULL)

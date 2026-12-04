@@ -1,0 +1,127 @@
+# Copyright 2026 FIWARE Foundation e.V.
+#
+# This file is part of Orion-LD Context Broker.
+#
+# Orion-LD Context Broker is free software: you can redistribute it and/or
+# modify it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# Orion-LD Context Broker is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero
+# General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with Orion-LD Context Broker. If not, see http://www.gnu.org/licenses/.
+#
+# For those usages not covered by this license please contact with
+# orionld at fiware dot org
+
+# VALGRIND_READY - to mark the test ready for valgrindTestSuite.sh
+
+--NAME--
+An @context in the payload body that is an empty JSON array, or an array of only the core context
+
+--SHELL-INIT--
+dbInit CB
+orionldStart CB -experimental
+
+--SHELL--
+
+#
+# 01. POST /entities with an empty @context array - see 400
+# 02. POST /entityOperations/query with an empty @context array - see 400
+# 03. POST /entities with an @context array holding only the core context - see 201
+# 04. POST /entityOperations/query with an @context array holding only the core context - see E1
+#
+
+echo "01. POST /entities with an empty @context array - see 400"
+echo "========================================================="
+orionCurl --url /ngsi-ld/v1/entities -X POST --payload '{"id": "urn:ngsi-ld:T:E1", "type": "T", "@context": []}' --in jsonld
+echo
+echo
+
+
+echo "02. POST /entityOperations/query with an empty @context array - see 400"
+echo "======================================================================="
+orionCurl --url /ngsi-ld/v1/entityOperations/query -X POST --payload '{"type": "Query", "entities": [{"type": "T"}], "@context": []}' --in jsonld --out jsonld
+echo
+echo
+
+
+echo "03. POST /entities with an @context array holding only the core context - see 201"
+echo "================================================================================="
+orionCurl --url /ngsi-ld/v1/entities -X POST --payload '{"id": "urn:ngsi-ld:T:E1", "type": "T", "A": {"type": "Property", "value": 1}, "@context": ["https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context-v1.8.jsonld"]}' --in jsonld
+echo
+echo
+
+
+echo "04. POST /entityOperations/query with an @context array holding only the core context - see E1"
+echo "=============================================================================================="
+orionCurl --url /ngsi-ld/v1/entityOperations/query -X POST --payload '{"type": "Query", "entities": [{"type": "T"}], "@context": ["https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context-v1.8.jsonld"]}' --in jsonld --out jsonld
+echo
+echo
+
+
+--REGEXPECT--
+01. POST /entities with an empty @context array - see 400
+=========================================================
+HTTP/1.1 400 Bad Request
+Content-Length: 108
+Content-Type: application/json
+Date: REGEX(.*)
+
+{
+    "detail": "@context",
+    "title": "Empty JSON Array",
+    "type": "https://uri.etsi.org/ngsi-ld/errors/BadRequestData"
+}
+
+
+02. POST /entityOperations/query with an empty @context array - see 400
+=======================================================================
+HTTP/1.1 400 Bad Request
+Content-Length: 108
+Content-Type: application/json
+Date: REGEX(.*)
+
+{
+    "detail": "@context",
+    "title": "Empty JSON Array",
+    "type": "https://uri.etsi.org/ngsi-ld/errors/BadRequestData"
+}
+
+
+03. POST /entities with an @context array holding only the core context - see 201
+=================================================================================
+HTTP/1.1 201 Created
+Content-Length: 0
+Date: REGEX(.*)
+Location: /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1
+
+
+
+04. POST /entityOperations/query with an @context array holding only the core context - see E1
+==============================================================================================
+HTTP/1.1 200 OK
+Content-Length: 150
+Content-Type: application/ld+json
+Date: REGEX(.*)
+
+[
+    {
+        "@context": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context-v1.9.jsonld",
+        "A": {
+            "type": "Property",
+            "value": 1
+        },
+        "id": "urn:ngsi-ld:T:E1",
+        "type": "T"
+    }
+]
+
+
+--TEARDOWN--
+brokerStop CB
+dbDrop CB
