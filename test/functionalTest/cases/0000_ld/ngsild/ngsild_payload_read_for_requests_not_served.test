@@ -1,0 +1,161 @@
+# Copyright 2026 FIWARE Foundation e.V.
+#
+# This file is part of Orion-LD Context Broker.
+#
+# Orion-LD Context Broker is free software: you can redistribute it and/or
+# modify it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# Orion-LD Context Broker is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero
+# General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with Orion-LD Context Broker. If not, see http://www.gnu.org/licenses/.
+#
+# For those usages not covered by this license please contact with
+# orionld at fiware dot org
+
+# VALGRIND_READY - to mark the test ready for valgrindTestSuite.sh
+
+--NAME--
+A request body larger than the preallocated buffer, for a request that is not served
+
+--SHELL-INIT--
+dbInit CB
+orionldStart CB -experimental
+
+--SHELL--
+
+#
+# 01. PUT /entities (no such service, 405) with a 20 kB body
+# 02. PATCH /entities (no such service, 405) with a 20 kB body
+# 03. PUT /entities (no such service, 405) with a 20 kB chunked body
+# 04. POST /ngsi-ld/v1/nothere (no such resource, 404) with a 20 kB body
+# 05. POST /temporal/entities/{entityId}/attrs (not implemented, 501) with a 20 kB body
+# 06. GET /entities - see an empty array (the broker is still alive)
+#
+
+value=$(printf 'x%.0s' $(seq 1 20000))
+payload='{
+  "id": "urn:ngsi-ld:T:E1",
+  "type": "T",
+  "P": {
+    "type": "Property",
+    "value": "'$value'"
+  }
+}'
+
+echo "01. PUT /entities (no such service, 405) with a 20 kB body"
+echo "=========================================================="
+orionCurl --url /ngsi-ld/v1/entities -X PUT --payload "$payload"
+echo
+echo
+
+
+echo "02. PATCH /entities (no such service, 405) with a 20 kB body"
+echo "============================================================"
+orionCurl --url /ngsi-ld/v1/entities -X PATCH --payload "$payload"
+echo
+echo
+
+
+echo "03. PUT /entities (no such service, 405) with a 20 kB chunked body"
+echo "=================================================================="
+orionCurl --url /ngsi-ld/v1/entities -X PUT --payload "$payload" -H "Transfer-Encoding: chunked"
+echo
+echo
+
+
+echo "04. POST /ngsi-ld/v1/nothere (no such resource, 404) with a 20 kB body"
+echo "======================================================================"
+orionCurl --url /ngsi-ld/v1/nothere -X POST --payload "$payload"
+echo
+echo
+
+
+echo "05. POST /temporal/entities/{entityId}/attrs (not implemented, 501) with a 20 kB body"
+echo "====================================================================================="
+orionCurl --url /ngsi-ld/v1/temporal/entities/urn:ngsi-ld:T:E1/attrs -X POST --payload "$payload"
+echo
+echo
+
+
+echo "06. GET /entities - see an empty array (the broker is still alive)"
+echo "=================================================================="
+orionCurl --url "/ngsi-ld/v1/entities?type=T"
+echo
+echo
+
+
+--REGEXPECT--
+01. PUT /entities (no such service, 405) with a 20 kB body
+==========================================================
+HTTP/1.1 405 Method Not Allowed
+Allow: GET,POST,DELETE
+Content-Length: 0
+Date: REGEX(.*)
+
+
+
+02. PATCH /entities (no such service, 405) with a 20 kB body
+============================================================
+HTTP/1.1 405 Method Not Allowed
+Allow: GET,POST,DELETE
+Content-Length: 0
+Date: REGEX(.*)
+
+
+
+03. PUT /entities (no such service, 405) with a 20 kB chunked body
+==================================================================
+HTTP/1.1 405 Method Not Allowed
+Allow: GET,POST,DELETE
+Content-Length: 0
+Date: REGEX(.*)
+
+
+
+04. POST /ngsi-ld/v1/nothere (no such resource, 404) with a 20 kB body
+======================================================================
+HTTP/1.1 404 Not Found
+Content-Length: 122
+Content-Type: application/json
+Date: REGEX(.*)
+
+{
+    "detail": "/ngsi-ld/v1/nothere",
+    "title": "Service Not Found",
+    "type": "https://uri.etsi.org/ngsi-ld/errors/ResourceNotFound"
+}
+
+
+05. POST /temporal/entities/{entityId}/attrs (not implemented, 501) with a 20 kB body
+=====================================================================================
+HTTP/1.1 501 Not Implemented
+Content-Length: 143
+Content-Type: application/json
+Date: REGEX(.*)
+
+{
+    "detail": "/ngsi-ld/v1/temporal/entities/*/attrs",
+    "title": "Not Implemented",
+    "type": "https://uri.etsi.org/ngsi-ld/errors/OperationNotSupported"
+}
+
+
+06. GET /entities - see an empty array (the broker is still alive)
+==================================================================
+HTTP/1.1 200 OK
+Content-Length: 2
+Content-Type: application/json
+Date: REGEX(.*)
+
+[]
+
+
+--TEARDOWN--
+brokerStop CB
+dbDrop CB
