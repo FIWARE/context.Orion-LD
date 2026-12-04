@@ -27,6 +27,7 @@ extern "C"
 #include "kbase/kMacros.h"                                     // K_FT
 #include "ktrace/kTrace.h"                                     // KT_*
 #include "kalloc/kaStrdup.h"                                   // kaStrdup
+#include "kalloc/kaAlloc.h"                                    // kaAlloc
 }
 
 #include "orionld/types/QNode.h"                               // QNode
@@ -81,6 +82,29 @@ static QNode* qNodeAppend(QNode* container, QNode* childP, bool clone = true)
 
 // ----------------------------------------------------------------------------
 //
+// qParseNodesRelease - release the cloned nodes of a q-filter that failed to parse
+//
+// compOpP and opNodeP are cloned nodes; they (and the lex list) are only heap
+// allocated when useMalloc is set (subscriptions). On the entity-query path they
+// live in the request arena and must NOT be free()d.
+// The lex list is released by the caller (qBuild), never here (it is owned
+// by the caller on the useMalloc path).
+//
+static void qParseNodesRelease(QNode* compOpP, QNode* opNodeP)
+{
+  if (orionldState.useMalloc == false)
+    return;
+
+  qRelease(compOpP);
+
+  if (opNodeP != NULL)
+    qRelease(opNodeP);
+}
+
+
+
+// ----------------------------------------------------------------------------
+//
 // qParse -
 //
 // Example input strings (s):
@@ -95,7 +119,27 @@ static QNode* qNodeAppend(QNode* container, QNode* childP, bool clone = true)
 //
 QNode* qParse(QNode* qLexList, QNode* endNodeP, bool forDb, bool qToDbModel, char** titleP, char** detailsP)
 {
-  QNode*     qNodeV[10]      = { NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL };
+  //
+  // qNodeV collects one entry per comparison / parenthesised sub-expression at this level.
+  // The number of entries is not bounded by a constant: one entry is consumed per
+  // term, so a fixed array cannot hold an arbitrary filter. Allocate from the arena.
+  // Size it from the number of lex tokens in [qLexList, endNodeP) - a safe upper bound,
+  // since each entry consumes at least one token.
+  //
+  int qNodeMax = 1;
+  for (QNode* countP = qLexList; countP != endNodeP; countP = countP->next)
+    ++qNodeMax;
+
+  QNode**    qNodeV          = (QNode**) kaAlloc(&orionldState.kalloc, qNodeMax * sizeof(QNode*));
+  if (qNodeV == NULL)
+  {
+    *titleP   = (char*) "Internal Error";
+    *detailsP = (char*) "out of memory allocating the q-node vector";
+    return NULL;
+  }
+  for (int qnvIx = 0; qnvIx < qNodeMax; qnvIx++)
+    qNodeV[qnvIx] = NULL;
+
   int        qNodeIx         = 0;
   QNode*     qLexP           = qLexList;
   QNode*     opNodeP         = NULL;
@@ -112,12 +156,7 @@ QNode* qParse(QNode* qLexList, QNode* endNodeP, bool forDb, bool qToDbModel, cha
       {
         *titleP   = (char*) "Invalid Q-Filter";
         *detailsP = (char*) "invalid operator for boolean value";
-        qRelease(compOpP);
-        qListRelease(qLexList);
-        // Free nodes in qNodeV ?
-        if (opNodeP != NULL)
-          qRelease(opNodeP);
-
+        qParseNodesRelease(compOpP, opNodeP);
         return NULL;
       }
     }
@@ -160,6 +199,14 @@ QNode* qParse(QNode* qLexList, QNode* endNodeP, bool forDb, bool qToDbModel, cha
     case QNodeVariable:
       if (qToDbModel == true)
         qLexP->value.v = qVariableFix(qLexP->value.v, forDb, &isMd, detailsP);
+
+      // qVariableFix returns NULL on a malformed attribute path. detailsP is already
+      // set; return a 400 here so the NULL value.v is not used by the strcmp below.
+      if (qLexP->value.v == NULL)
+      {
+        *titleP = kaStrdup(&orionldState.kalloc, "Invalid Q-Filter");
+        return NULL;
+      }
 
       if ((qLexP->next == NULL) || (qLexP->next->type == QNodeOr) || (qLexP->next->type == QNodeAnd) || (qLexP->next->type == QNodeClose))
       {
@@ -209,6 +256,15 @@ QNode* qParse(QNode* qLexList, QNode* endNodeP, bool forDb, bool qToDbModel, cha
           qLexP      = qLexP->next;  // step over the RANGE operator
           upperLimit = qLexP;        // referencing the upper limit
 
+          // A range with no upper limit leaves upperLimit NULL; return a 400 before
+          // its ->type is read below.
+          if (upperLimit == NULL)
+          {
+            *titleP   = kaStrdup(&orionldState.kalloc, "Invalid Q-Filter");
+            *detailsP = kaStrdup(&orionldState.kalloc, "range without an upper limit");
+            return NULL;
+          }
+
           if (lowerLimit->type != upperLimit->type)
           {
             //
@@ -239,6 +295,15 @@ QNode* qParse(QNode* qLexList, QNode* endNodeP, bool forDb, bool qToDbModel, cha
 
             qLexP = qLexP->next;  // point to the comma
             qLexP = qLexP->next;  // point to the next value
+
+            // A comma-list ending in a comma leaves qLexP NULL after the skip; return
+            // a 400 before its ->type is read.
+            if (qLexP == NULL)
+            {
+              *titleP   = kaStrdup(&orionldState.kalloc, "Invalid Q-Filter");
+              *detailsP = kaStrdup(&orionldState.kalloc, "comma-list ending in a comma");
+              return NULL;
+            }
 
             if (qLexP->type != commaValueType)
             {

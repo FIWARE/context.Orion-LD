@@ -25,6 +25,7 @@
 extern "C"
 {
 #include "ktrace/kTrace.h"                                     // KT_*
+#include "kalloc/kaStrdup.h"                                   // kaStrdup
 }
 
 #include "orionld/types/QNode.h"                               // QNode
@@ -82,6 +83,17 @@ static bool qNodeVariableChars(char* s, char** titleP, char** detailsP)
 //
 bool qLexCheck(QNode* qLexP, char** titleP, char** detailsP)
 {
+  //
+  // An empty filter lexes to no tokens, leaving qLexP NULL. Reject it with a 400
+  // before the first access to qLexP->type below.
+  //
+  if (qLexP == NULL)
+  {
+    *titleP   = kaStrdup(&orionldState.kalloc, "ngsi-ld query language: empty filter");
+    *detailsP = kaStrdup(&orionldState.kalloc, "no tokens in q");
+    return false;
+  }
+
   //
   // The first token must be;
   // - a start parenthesis     (as in q=(!P1&A>12)|(A<4)

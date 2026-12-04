@@ -54,6 +54,7 @@ extern "C"
 #include "orionld/kjTree/kjTreeLog.h"                            // KT_TREE, KT_TREE
 #include "orionld/mongoc/mongocEntityUpdate.h"                   // mongocEntityUpdate
 #include "orionld/mongoc/mongocEntityLookup.h"                   // mongocEntityLookup
+#include "orionld/payloadCheck/PCHECK.h"                         // PCHECK_OBJECT
 #include "orionld/payloadCheck/pCheckEntity.h"                   // pCheckEntity
 #include "orionld/payloadCheck/pCheckUri.h"                      // pCheckUri
 #include "orionld/context/orionldAttributeExpand.h"              // orionldAttributeExpand
@@ -563,6 +564,8 @@ bool orionldPatchEntity2(void)
     orionldError(OrionldResourceNotFound, "Service Not Found", orionldState.urlPath, 404);
     return false;
   }
+
+  PCHECK_OBJECT(orionldState.requestTree, 0, NULL, kjValueType(orionldState.requestTree->type), 400);
 
   char*    entityId    = orionldState.wildcard[0];
   char*    entityType  = NULL;

@@ -1,0 +1,162 @@
+# Copyright 2026 FIWARE Foundation e.V.
+#
+# This file is part of Orion-LD Context Broker.
+#
+# Orion-LD Context Broker is free software: you can redistribute it and/or
+# modify it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# Orion-LD Context Broker is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero
+# General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with Orion-LD Context Broker. If not, see http://www.gnu.org/licenses/.
+#
+# For those usages not covered by this license please contact with
+# orionld at fiware dot org
+
+# VALGRIND_READY - to mark the test ready for valgrindTestSuite.sh
+
+--NAME--
+PATCH /entities/{entityId}/attrs with invalid attributes, default mode - see them as notUpdated in a 207
+
+--SHELL-INIT--
+dbInit CB
+orionldStart CB
+
+--SHELL--
+
+#
+# 01. Create E1 with an attribute A, value 1
+# 02. PATCH /entities/E1/attrs with A: {} - see 207, A not updated
+# 03. PATCH /entities/E1/attrs with A without value - see 207, A not updated
+# 04. PATCH /entities/E1/attrs with A: urn:ngsi-ld:null - see 207, A not updated
+# 05. GET E1 - see A with value 1
+#
+
+echo "01. Create E1 with an attribute A, value 1"
+echo "=========================================="
+orionCurl --url /ngsi-ld/v1/entities -X POST --payload '{"id": "urn:ngsi-ld:T:E1", "type": "T", "A": {"type": "Property", "value": 1}}'
+echo
+echo
+
+
+echo "02. PATCH /entities/E1/attrs with A: {} - see 207, A not updated"
+echo "================================================================"
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1/attrs -X PATCH --payload '{"A": {}}'
+echo
+echo
+
+
+echo "03. PATCH /entities/E1/attrs with A without value - see 207, A not updated"
+echo "=========================================================================="
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1/attrs -X PATCH --payload '{"A": {"type": "Property"}}'
+echo
+echo
+
+
+echo "04. PATCH /entities/E1/attrs with A: urn:ngsi-ld:null - see 207, A not updated"
+echo "=============================================================================="
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1/attrs -X PATCH --payload '{"A": "urn:ngsi-ld:null"}'
+echo
+echo
+
+
+echo "05. GET E1 - see A with value 1"
+echo "==============================="
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1
+echo
+echo
+
+
+--REGEXPECT--
+01. Create E1 with an attribute A, value 1
+==========================================
+HTTP/1.1 201 Created
+Content-Length: 0
+Date: REGEX(.*)
+Location: /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1
+
+
+
+02. PATCH /entities/E1/attrs with A: {} - see 207, A not updated
+================================================================
+HTTP/1.1 207 Multi-Status
+Content-Length: 148
+Content-Type: application/json
+Date: REGEX(.*)
+Link: <https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-contextREGEX(.*)
+
+{
+    "notUpdated": [
+        {
+            "attributeName": "A",
+            "reason": "Empty attribute object is not allowed: https://uri.etsi.org/ngsi-ld/default-context/A"
+        }
+    ],
+    "updated": []
+}
+
+
+03. PATCH /entities/E1/attrs with A without value - see 207, A not updated
+==========================================================================
+HTTP/1.1 207 Multi-Status
+Content-Length: 145
+Content-Type: application/json
+Date: REGEX(.*)
+Link: <https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-contextREGEX(.*)
+
+{
+    "notUpdated": [
+        {
+            "attributeName": "A",
+            "reason": "Missing /value/ field for Property: https://uri.etsi.org/ngsi-ld/default-context/A"
+        }
+    ],
+    "updated": []
+}
+
+
+04. PATCH /entities/E1/attrs with A: urn:ngsi-ld:null - see 207, A not updated
+==============================================================================
+HTTP/1.1 207 Multi-Status
+Content-Length: 198
+Content-Type: application/json
+Date: REGEX(.*)
+Link: <https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-contextREGEX(.*)
+
+{
+    "notUpdated": [
+        {
+            "attributeName": "A",
+            "reason": "The use of NULL value is not recommended for JSON-LD (the whole attribute gets ignored): https://uri.etsi.org/ngsi-ld/default-context/A"
+        }
+    ],
+    "updated": []
+}
+
+
+05. GET E1 - see A with value 1
+===============================
+HTTP/1.1 200 OK
+Content-Length: 70
+Content-Type: application/json
+Date: REGEX(.*)
+Link: <https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-contextREGEX(.*)
+
+{
+    "A": {
+        "type": "Property",
+        "value": 1
+    },
+    "id": "urn:ngsi-ld:T:E1",
+    "type": "T"
+}
+
+
+--TEARDOWN--
+brokerStop CB
+dbDrop CB

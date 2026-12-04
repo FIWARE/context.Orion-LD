@@ -34,6 +34,9 @@
 //
 OrionldGeometry orionldGeometryFromString(const char* geoString)
 {
+  if (geoString == NULL)
+    return GeoNoGeometry;
+
   if      (strcmp(geoString, "Point")           == 0)  return GeoPoint;
   else if (strcmp(geoString, "Polygon")         == 0)  return GeoPolygon;
   else if (strcmp(geoString, "LineString")      == 0)  return GeoLineString;

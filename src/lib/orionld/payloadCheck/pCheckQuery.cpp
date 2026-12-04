@@ -206,6 +206,29 @@ static bool pCheckAttrs(KjNode* attrsArray)
 
 
 
+// -----------------------------------------------------------------------------
+//
+// pCheckDatasetId - validate items of POST query datasetId array
+//
+static bool pCheckDatasetId(KjNode* datasetIdArray)
+{
+  for (KjNode* datasetIdP = datasetIdArray->value.firstChildP; datasetIdP != NULL; datasetIdP = datasetIdP->next)
+  {
+    if (datasetIdP->type != KjString)
+    {
+      orionldError(OrionldBadRequestData, "Invalid JSON Type (must be a JSON String)", "datasetId array item", 400);
+      return false;
+    }
+
+    if (pCheckUri(datasetIdP->value.s, "datasetId", true) == false)
+      return false;
+  }
+
+  return true;
+}
+
+
+
 // ----------------------------------------------------------------------------
 //
 // treeNodeSet -
@@ -275,6 +298,7 @@ TreeNode* pCheckQuery(KjNode* queryP)
   if ((treeNodeV[2].nodeP != NULL) && (pCheckAttrs(treeNodeV[2].nodeP)             == false))                         return NULL;
   if ((treeNodeV[3].nodeP != NULL) && ((treeNodeV[3].output = pcheckQ(treeNodeV[3].nodeP->value.s))  == NULL)) return NULL;
   if ((treeNodeV[4].nodeP != NULL) && ((treeNodeV[4].output = pcheckGeoQ(&orionldState.kalloc, treeNodeV[4].nodeP, false)) == NULL)) return NULL;
+  if ((treeNodeV[10].nodeP != NULL) && (pCheckDatasetId(treeNodeV[10].nodeP)         == false))                         return NULL;
 
   //
   // Now, for the query to not be too wide, we need at least one of:

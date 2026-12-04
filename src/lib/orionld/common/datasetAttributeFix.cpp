@@ -84,7 +84,7 @@ void datasetAttributeFix(KjNode* entityP, KjNode* attrP)
       next = attrInstanceP->next;
 
       KjNode*     datasetIdP = kjLookup(attrInstanceP, "datasetId");
-      const char* datasetId  = (datasetIdP != NULL)? datasetIdP->value.s : "@none";
+      const char* datasetId  = ((datasetIdP != NULL) && (datasetIdP->type == KjString))? datasetIdP->value.s : "@none";
 
       KT_T(KtDatasetId, "This instance has the datasetId '%s'", datasetId);
 
@@ -118,7 +118,7 @@ void datasetAttributeFix(KjNode* entityP, KjNode* attrP)
     KT_T(KtDatasetId, "It's an object - keep or remove the entire attribute");
 
     KjNode*     datasetIdP = kjLookup(attrP, "datasetId");
-    const char* datasetId  = (datasetIdP != NULL)? datasetIdP->value.s : "@none";
+    const char* datasetId  = ((datasetIdP != NULL) && (datasetIdP->type == KjString))? datasetIdP->value.s : "@none";
 
     KT_T(KtDatasetId, "The datasetId of the attribute instance is '%s'", datasetId);
 

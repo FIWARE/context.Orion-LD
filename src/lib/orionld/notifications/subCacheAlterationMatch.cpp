@@ -30,6 +30,8 @@ extern "C"
 #include "ktrace/kTrace.h"                                     // KT_*
 #include "kjson/KjNode.h"                                      // KjNode
 #include "kjson/kjLookup.h"                                    // kjLookup
+#include "kjson/kjClone.h"                                     // kjClone
+#include "kalloc/kaStrdup.h"                                   // kaStrdup
 }
 
 #include "common/sem.h"                                        // cacheSemTake, cacheSemGive
@@ -39,6 +41,7 @@ extern "C"
 #include "orionld/types/OrionldTenant.h"                       // OrionldTenant
 #include "orionld/types/SubCache.h"                            // SubCache
 #include "orionld/types/SubCacheItem.h"                        // SubCacheItem, SUB_TRIGGER
+#include "orionld/types/MqttInfo.h"                            // MqttInfo
 #include "orionld/types/SubEntitySelector.h"                   // SubEntitySelector
 #include "orionld/common/orionldState.h"                       // orionldState
 #include "orionld/common/traceLevels.h"                        // KTrace levels
@@ -486,6 +489,69 @@ static OrionldAlterationMatch* attributeMatch
 
 // -----------------------------------------------------------------------------
 //
+// subCacheItemSnapshot - copy a cache item's send-relevant data into the request arena
+//
+// The notification send (orionldAlterationsTreat -> notificationSend) runs AFTER the
+// cache semaphore is released and dereferences cache-backed pointers of the matched item
+// (subTree/receiverInfo, url/ip/rest, lang, subId, ...) whose lifetime is owned by the
+// subscription cache and managed on its own schedule, not this request's (the cache
+// refresh thread rebuilds items independently). Give the send its OWN copy in the arena.
+// Only the fields the send reads are deep-copied; matching-only fields are set to NULL.
+//
+static SubCacheItem* subCacheItemSnapshot(SubCacheItem* sciP)
+{
+  SubCacheItem* snap = (SubCacheItem*) kaAlloc(&orionldState.kalloc, sizeof(SubCacheItem));
+
+  if (snap == NULL)
+  {
+    // Out of memory - fall back to the live item (no worse than before this change, but the
+    // send then reads the live cache item directly instead of its own copy: log, don't hide).
+    KT_E("Out of memory snapshotting sub '%s' for notification - falling back to the live cache item", sciP->subId);
+    return sciP;
+  }
+
+  *snap = *sciP;  // scalars + pointer values (the pointers are fixed up below)
+
+  // Matching-only fields, never read once the semaphore is released
+  snap->entitySelectors = NULL;
+  snap->qP              = NULL;
+  snap->qText           = NULL;
+  snap->geoInfo         = NULL;
+  snap->geoQP           = NULL;
+  snap->geosGeometry    = NULL;
+  snap->geosPrepared    = NULL;
+  snap->v2P             = NULL;
+  snap->next            = NULL;
+
+  // Deep copies into the request arena. 'url' is split in place by urlParse, so url / ip /
+  // rest / protocolString are each a NUL-terminated segment - copying them independently
+  // reproduces exactly what the send reads from each field.
+  snap->subTree        = (sciP->subTree        != NULL)? kjClone(orionldState.kjsonP, sciP->subTree)          : NULL;
+  snap->subId          = (sciP->subId          != NULL)? kaStrdup(&orionldState.kalloc, sciP->subId)          : NULL;
+  snap->lang           = (sciP->lang           != NULL)? kaStrdup(&orionldState.kalloc, sciP->lang)           : NULL;
+  snap->hostAlias      = (sciP->hostAlias      != NULL)? kaStrdup(&orionldState.kalloc, sciP->hostAlias)      : NULL;
+  snap->url            = (sciP->url            != NULL)? kaStrdup(&orionldState.kalloc, sciP->url)            : NULL;
+  snap->protocolString = (sciP->protocolString != NULL)? kaStrdup(&orionldState.kalloc, sciP->protocolString) : NULL;
+  snap->ip             = (sciP->ip             != NULL)? kaStrdup(&orionldState.kalloc, sciP->ip)             : NULL;
+  snap->rest           = (sciP->rest           != NULL)? kaStrdup(&orionldState.kalloc, sciP->rest)           : NULL;
+
+  if (sciP->mqttP != NULL)
+  {
+    snap->mqttP = (MqttInfo*) kaAlloc(&orionldState.kalloc, sizeof(MqttInfo));
+    if (snap->mqttP != NULL)
+      *snap->mqttP = *sciP->mqttP;  // MqttInfo holds only fixed-size arrays, no inner pointers
+  }
+
+  // contextP points into the @context cache (not owned by subTree, not freed by the sub
+  // refresh), so the shallow-copied pointer stays valid.
+
+  return snap;
+}
+
+
+
+// -----------------------------------------------------------------------------
+//
 // subCacheAlterationMatch -
 //
 OrionldAlterationMatch* subCacheAlterationMatch(OrionldAlteration* alterationList, int* matchesP)
@@ -564,6 +630,53 @@ OrionldAlterationMatch* subCacheAlterationMatch(OrionldAlteration* alterationLis
       matchList = attributeMatch(matchList, sciP, altP, &matches);  // Each call adds to matchList AND matches
     }
   }
+  //
+  // Snapshot each matched cache item into the request arena BEFORE releasing the semaphore.
+  // The notification send dereferences cache-backed pointers of matchP->subP after this
+  // point, and the cache item's lifetime is managed independently of this request. One per
+  // item, so the grouping-by-subscription in orionldAlterationsTreat keeps pointer identity.
+  //
+  int matchCount = 0;
+  for (OrionldAlterationMatch* mP = matchList; mP != NULL; mP = mP->next)
+    ++matchCount;
+
+  if (matchCount > 0)
+  {
+    SubCacheItem** origV = (SubCacheItem**) kaAlloc(&orionldState.kalloc, matchCount * sizeof(SubCacheItem*));
+    SubCacheItem** snapV = (SubCacheItem**) kaAlloc(&orionldState.kalloc, matchCount * sizeof(SubCacheItem*));
+
+    if ((origV != NULL) && (snapV != NULL))
+    {
+      int distinct = 0;
+
+      for (OrionldAlterationMatch* mP = matchList; mP != NULL; mP = mP->next)
+      {
+        SubCacheItem* snap = NULL;
+
+        for (int ix = 0; ix < distinct; ix++)
+        {
+          if (origV[ix] == mP->subP)
+          {
+            snap = snapV[ix];
+            break;
+          }
+        }
+
+        if (snap == NULL)
+        {
+          snap            = subCacheItemSnapshot(mP->subP);
+          origV[distinct] = mP->subP;
+          snapV[distinct] = snap;
+          ++distinct;
+        }
+
+        mP->subP = snap;
+      }
+    }
+    else
+      KT_E("Out of memory allocating the notification snapshot map - sending from live cache items this cycle");
+  }
+
   cacheSemGive(__FUNCTION__, "Looping over sub-cache");
 
   *matchesP = matches;

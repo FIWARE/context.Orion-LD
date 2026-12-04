@@ -1,0 +1,443 @@
+# Copyright 2026 FIWARE Foundation e.V.
+#
+# This file is part of Orion-LD Context Broker.
+#
+# Orion-LD Context Broker is free software: you can redistribute it and/or
+# modify it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# Orion-LD Context Broker is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero
+# General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with Orion-LD Context Broker. If not, see http://www.gnu.org/licenses/.
+#
+# For those usages not covered by this license please contact with
+# orionld at fiware dot org
+
+# VALGRIND_READY - to mark the test ready for valgrindTestSuite.sh
+
+--NAME--
+VocabProperty as a sub-attribute: write, render, notifications and TRoE
+
+--SHELL-INIT--
+export BROKER=orionld
+dbInit CB
+pgInit $CB_DB_NAME
+orionldStart CB -experimental -troe
+accumulatorStart --pretty-print
+
+--SHELL--
+
+#
+# 01. Create a subscription S1 on entity type T
+# 02. Create E1 with a VocabProperty sub-attribute s, a VocabProperty V and a Property P whose value has a vocab field
+# 03. GET E1 - see s with its vocab compacted
+# 04. GET E1 in concise format
+# 05. GET E1 in keyValues format
+# 06. GET the attribute A of E1
+# 07. Merge-patch E1: the value of A and the vocab of V
+# 08. Replace A by POST attrs, with s as an array of words
+# 09. Query T with q on s, expanding its value
+# 10. See the three notifications - the vocab of s and V compacted, the value of P untouched
+# 11. See no VocabProperty sub-attribute in TRoE, as for VocabProperty attributes
+#
+
+echo "01. Create a subscription S1 on entity type T"
+echo "============================================="
+payload='{
+  "id": "urn:ngsi-ld:subs:S1",
+  "type": "Subscription",
+  "entities": [ { "type": "T" } ],
+  "notification": { "endpoint": { "uri": "http://127.0.0.1:'${LISTENER_PORT}'/notify" } }
+}'
+orionCurl --url /ngsi-ld/v1/subscriptions --payload "$payload"
+echo
+echo
+
+
+echo "02. Create E1 with a VocabProperty sub-attribute s, a VocabProperty V and a Property P whose value has a vocab field"
+echo "===================================================================================================================="
+payload='{
+  "id": "urn:ngsi-ld:T:E1",
+  "type": "T",
+  "A": { "type": "Property", "value": 1, "s": { "type": "VocabProperty", "vocab": "x" } },
+  "V": { "type": "VocabProperty", "vocab": "y" },
+  "P": { "type": "Property", "value": { "vocab": "https://uri.etsi.org/ngsi-ld/default-context/q" } }
+}'
+orionCurl --url /ngsi-ld/v1/entities --payload "$payload"
+echo
+echo
+
+
+echo "03. GET E1 - see s with its vocab compacted"
+echo "==========================================="
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1
+echo
+echo
+
+
+echo "04. GET E1 in concise format"
+echo "============================"
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1?options=concise
+echo
+echo
+
+
+echo "05. GET E1 in keyValues format"
+echo "=============================="
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1?options=keyValues
+echo
+echo
+
+
+echo "06. GET the attribute A of E1"
+echo "============================="
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1/attrs/A
+echo
+echo
+
+
+echo "07. Merge-patch E1: the value of A and the vocab of V"
+echo "====================================================="
+payload='{
+  "A": { "type": "Property", "value": 2 },
+  "V": { "type": "VocabProperty", "vocab": "y2" }
+}'
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1 -X PATCH --payload "$payload"
+echo
+echo
+
+
+echo "08. Replace A by POST attrs, with s as an array of words"
+echo "========================================================"
+payload='{
+  "A": { "type": "Property", "value": 3, "s": { "type": "VocabProperty", "vocab": [ "z", "w" ] } }
+}'
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1/attrs -X POST --payload "$payload"
+echo
+echo
+
+
+echo "09. Query T with q on s, expanding its value"
+echo "============================================"
+orionCurl --url '/ngsi-ld/v1/entities?type=T&q=A.s==%22z%22&expandValues=A.s&options=concise'
+echo
+echo
+
+
+echo "10. See the three notifications - the vocab of s and V compacted, the value of P untouched"
+echo "=========================================================================================="
+accumulatorDump
+echo
+echo
+
+
+echo "11. See no VocabProperty sub-attribute in TRoE, as for VocabProperty attributes"
+echo "==============================================================================="
+postgresCmd -sql "SELECT id,valueType,text FROM subAttributes"
+echo
+echo
+
+
+--REGEXPECT--
+01. Create a subscription S1 on entity type T
+=============================================
+HTTP/1.1 201 Created
+Content-Length: 0
+Date: REGEX(.*)
+Location: /ngsi-ld/v1/subscriptions/urn:ngsi-ld:subs:S1
+
+
+
+02. Create E1 with a VocabProperty sub-attribute s, a VocabProperty V and a Property P whose value has a vocab field
+====================================================================================================================
+HTTP/1.1 201 Created
+Content-Length: 0
+Date: REGEX(.*)
+Location: /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1
+
+
+
+03. GET E1 - see s with its vocab compacted
+===========================================
+HTTP/1.1 200 OK
+Content-Length: 243
+Content-Type: application/json
+Date: REGEX(.*)
+Link: <https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-contextREGEX(.*)
+
+{
+    "A": {
+        "s": {
+            "type": "VocabProperty",
+            "vocab": "x"
+        },
+        "type": "Property",
+        "value": 1
+    },
+    "P": {
+        "type": "Property",
+        "value": {
+            "vocab": "https://uri.etsi.org/ngsi-ld/default-context/q"
+        }
+    },
+    "V": {
+        "type": "VocabProperty",
+        "vocab": "y"
+    },
+    "id": "urn:ngsi-ld:T:E1",
+    "type": "T"
+}
+
+
+04. GET E1 in concise format
+============================
+HTTP/1.1 200 OK
+Content-Length: 151
+Content-Type: application/json
+Date: REGEX(.*)
+Link: <https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-contextREGEX(.*)
+
+{
+    "A": {
+        "s": {
+            "vocab": "x"
+        },
+        "value": 1
+    },
+    "P": {
+        "vocab": "https://uri.etsi.org/ngsi-ld/default-context/q"
+    },
+    "V": {
+        "vocab": "y"
+    },
+    "id": "urn:ngsi-ld:T:E1",
+    "type": "T"
+}
+
+
+05. GET E1 in keyValues format
+==============================
+HTTP/1.1 200 OK
+Content-Length: 123
+Content-Type: application/json
+Date: REGEX(.*)
+Link: <https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-contextREGEX(.*)
+
+{
+    "A": 1,
+    "P": {
+        "vocab": "https://uri.etsi.org/ngsi-ld/default-context/q"
+    },
+    "V": {
+        "vocab": "y"
+    },
+    "id": "urn:ngsi-ld:T:E1",
+    "type": "T"
+}
+
+
+06. GET the attribute A of E1
+=============================
+HTTP/1.1 200 OK
+Content-Length: 70
+Content-Type: application/json
+Date: REGEX(.*)
+Link: <https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-contextREGEX(.*)
+
+{
+    "s": {
+        "type": "VocabProperty",
+        "vocab": "x"
+    },
+    "type": "Property",
+    "value": 1
+}
+
+
+07. Merge-patch E1: the value of A and the vocab of V
+=====================================================
+HTTP/1.1 204 No Content
+Date: REGEX(.*)
+
+
+
+08. Replace A by POST attrs, with s as an array of words
+========================================================
+HTTP/1.1 204 No Content
+Date: REGEX(.*)
+
+
+
+09. Query T with q on s, expanding its value
+============================================
+HTTP/1.1 200 OK
+Content-Length: 160
+Content-Type: application/json
+Date: REGEX(.*)
+Link: <https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-contextREGEX(.*)
+
+[
+    {
+        "A": {
+            "s": {
+                "vocab": [
+                    "z",
+                    "w"
+                ]
+            },
+            "value": 3
+        },
+        "P": {
+            "vocab": "https://uri.etsi.org/ngsi-ld/default-context/q"
+        },
+        "V": {
+            "vocab": "y2"
+        },
+        "id": "urn:ngsi-ld:T:E1",
+        "type": "T"
+    }
+]
+
+
+10. See the three notifications - the vocab of s and V compacted, the value of P untouched
+==========================================================================================
+POST http://REGEX(.*)/notify?subscriptionId=urn:ngsi-ld:subs:S1
+Content-Length: 424
+User-Agent: REGEX(.*)
+Host: REGEX(.*)
+Accept: application/json
+Content-Type: application/json
+Link: <https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-contextREGEX(.*)
+Ngsild-Attribute-Format: Normalized
+
+{
+    "data": [
+        {
+            "A": {
+                "s": {
+                    "type": "VocabProperty",
+                    "vocab": "x"
+                },
+                "type": "Property",
+                "value": 1
+            },
+            "P": {
+                "type": "Property",
+                "value": {
+                    "vocab": "https://uri.etsi.org/ngsi-ld/default-context/q"
+                }
+            },
+            "V": {
+                "type": "VocabProperty",
+                "vocab": "y"
+            },
+            "id": "urn:ngsi-ld:T:E1",
+            "type": "T"
+        }
+    ],
+    "id": "urn:ngsi-ld:Notification:REGEX(.*)",
+    "notifiedAt": "REGEX(.*)",
+    "subscriptionId": "urn:ngsi-ld:subs:S1",
+    "type": "Notification"
+}
+=======================================
+POST http://REGEX(.*)/notify?subscriptionId=urn:ngsi-ld:subs:S1
+Content-Length: 425
+User-Agent: REGEX(.*)
+Host: REGEX(.*)
+Accept: application/json
+Content-Type: application/json
+Link: <https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-contextREGEX(.*)
+Ngsild-Attribute-Format: Normalized
+
+{
+    "data": [
+        {
+            "A": {
+                "s": {
+                    "type": "VocabProperty",
+                    "vocab": "x"
+                },
+                "type": "Property",
+                "value": 2
+            },
+            "P": {
+                "type": "Property",
+                "value": {
+                    "vocab": "https://uri.etsi.org/ngsi-ld/default-context/q"
+                }
+            },
+            "V": {
+                "type": "VocabProperty",
+                "vocab": "y2"
+            },
+            "id": "urn:ngsi-ld:T:E1",
+            "type": "T"
+        }
+    ],
+    "id": "urn:ngsi-ld:Notification:REGEX(.*)",
+    "notifiedAt": "REGEX(.*)",
+    "subscriptionId": "urn:ngsi-ld:subs:S1",
+    "type": "Notification"
+}
+=======================================
+POST http://REGEX(.*)/notify?subscriptionId=urn:ngsi-ld:subs:S1
+Content-Length: 431
+User-Agent: REGEX(.*)
+Host: REGEX(.*)
+Accept: application/json
+Content-Type: application/json
+Link: <https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-contextREGEX(.*)
+Ngsild-Attribute-Format: Normalized
+
+{
+    "data": [
+        {
+            "A": {
+                "s": {
+                    "type": "VocabProperty",
+                    "vocab": [
+                        "z",
+                        "w"
+                    ]
+                },
+                "type": "Property",
+                "value": 3
+            },
+            "P": {
+                "type": "Property",
+                "value": {
+                    "vocab": "https://uri.etsi.org/ngsi-ld/default-context/q"
+                }
+            },
+            "V": {
+                "type": "VocabProperty",
+                "vocab": "y2"
+            },
+            "id": "urn:ngsi-ld:T:E1",
+            "type": "T"
+        }
+    ],
+    "id": "urn:ngsi-ld:Notification:REGEX(.*)",
+    "notifiedAt": "REGEX(.*)",
+    "subscriptionId": "urn:ngsi-ld:subs:S1",
+    "type": "Notification"
+}
+=======================================
+
+
+11. See no VocabProperty sub-attribute in TRoE, as for VocabProperty attributes
+===============================================================================
+id,valuetype,text
+
+
+--TEARDOWN--
+brokerStop CB
+accumulatorStop
+dbDrop CB
+pgDrop $CB_DB_NAME

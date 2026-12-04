@@ -48,6 +48,7 @@ extern "C"
 #include "orionld/context/orionldContextItemExpand.h"            // orionldContextItemExpand
 #include "orionld/context/orionldAttributeExpand.h"              // orionldAttributeExpand
 #include "orionld/context/orionldSubAttributeExpand.h"           // orionldSubAttributeExpand
+#include "orionld/serviceRoutines/orionldPatchAttribute.h"       // orionldPatchAttribute
 #include "orionld/serviceRoutines/orionldPatchEntity2.h"         // orionldPatchEntity2
 #include "orionld/payloadCheck/PCHECK.h"                         // PCHECK_*
 #include "orionld/payloadCheck/pcheckName.h"                     // pCheckName
@@ -196,12 +197,17 @@ static bool pCheckTypeFromContext(KjNode* attrP, OrionldContextItem* attrContext
       {
         //
         // Deletion?
-        // Should only be valid for merge+patch ops ...
+        // Only valid on merge-patch routes that explicitly accept urn:ngsi-ld:null.
         //
         if (strcmp(attrP->value.s, "urn:ngsi-ld:null") == 0)
         {
-          attrP->type = KjNull;
-          return true;
+          if ((orionldState.serviceP != NULL) &&
+              ((orionldState.serviceP->options & ORIONLD_SERVICE_OPTION_ACCEPT_JSONLD_NULL) != 0))
+          {
+            attrP->type    = KjNull;
+            attrP->value.i = 0;
+            return true;
+          }
         }
 
         orionldError(OrionldBadRequestData, "Invalid ISO8601 timestamp", errorString, 400);
@@ -441,10 +447,53 @@ inline bool pCheckAttributeNull(const char* entityId, KjNode* attrP)
 
 // -----------------------------------------------------------------------------
 //
+// isPartialAttributeMerge -
+//
+// Only merge-patch routes (PATCH /entities/{id} and PATCH /entities/{id}/attrs/{attrId})
+// preserve an existing attribute's stored value when omitted from the request. Full
+// replacement/append routes overwrite the stored attribute and therefore require a value
+// field even when attributeExisted is true.
+//
+// Without a REST service (an internal caller, e.g. the DDS topic notification, which runs
+// orionldPatchAttribute directly) nothing changes: the stored value is kept.
+//
+static bool isPartialAttributeMerge(void)
+{
+  if (orionldState.serviceP == NULL)
+    return true;
+
+  return ((orionldState.serviceP->serviceRoutine == orionldPatchEntity2) ||
+          (orionldState.serviceP->serviceRoutine == orionldPatchAttribute));
+}
+
+
+
+// -----------------------------------------------------------------------------
+//
+// missingFieldError - "Missing /<field>/ field for <attrType>", "at creation time" if the attribute is new
+//
+static void missingFieldError(const char* field, const char* attrType, const char* attrName, bool attributeExisted)
+{
+  char title[128];
+
+  snprintf(title, sizeof(title), "Missing /%s/ field for %s%s", field, attrType, (attributeExisted == false)? " at creation time" : "");
+  orionldError(OrionldBadRequestData, title, attrName, 400);
+}
+
+
+
+// -----------------------------------------------------------------------------
+//
 // valueAndTypeCheck -
 //
 bool valueAndTypeCheck(KjNode* attrP, OrionldAttributeType attributeType, bool attributeExisted)
 {
+  //
+  // Replace and append overwrite the stored attribute, so they need its value too - except with noOverwrite,
+  // which leaves an existing attribute untouched
+  //
+  bool    keepsStored  = (isPartialAttributeMerge() == true) || (orionldState.uriParamOptions.noOverwrite == true);
+  bool    requireValue = (attributeExisted == false) || (keepsStored == false);
   KjNode* valueP       = kjLookup(attrP, "value");
   KjNode* objectP      = kjLookup(attrP, "object");
   KjNode* languageMapP = kjLookup(attrP, "languageMap");
@@ -473,9 +522,9 @@ bool valueAndTypeCheck(KjNode* attrP, OrionldAttributeType attributeType, bool a
       orionldError(OrionldBadRequestData, "Forbidden field for a Property: json", attrP->name, 400);
       return false;
     }
-    else if ((valueP == NULL) && (attributeExisted == false))  // Attribute is new but the value is missing
+    else if ((valueP == NULL) && (requireValue == true))
     {
-      orionldError(OrionldBadRequestData, "Missing /value/ field for Property at creation time", attrP->name, 400);
+      missingFieldError("value", "Property", attrP->name, attributeExisted);
       return false;
     }
   }
@@ -501,9 +550,9 @@ bool valueAndTypeCheck(KjNode* attrP, OrionldAttributeType attributeType, bool a
       orionldError(OrionldBadRequestData, "Forbidden field for a GeoProperty: json", attrP->name, 400);
       return false;
     }
-    else if ((valueP == NULL) && (attributeExisted == false))  // Attribute is new but the value is missing
+    else if ((valueP == NULL) && (requireValue == true))
     {
-      orionldError(OrionldBadRequestData, "Missing /value/ field for GeoProperty at creation time", attrP->name, 400);
+      missingFieldError("value", "GeoProperty", attrP->name, attributeExisted);
       return false;
     }
   }
@@ -529,9 +578,9 @@ bool valueAndTypeCheck(KjNode* attrP, OrionldAttributeType attributeType, bool a
       orionldError(OrionldBadRequestData, "Forbidden field for a Relationship: json", attrP->name, 400);
       return false;
     }
-    else if ((objectP == NULL) && (attributeExisted == false))  // Attribute is new but the value is missing
+    else if ((objectP == NULL) && (requireValue == true))
     {
-      orionldError(OrionldBadRequestData, "Missing /object/ field for Relationship at creation time", attrP->name, 400);
+      missingFieldError("object", "Relationship", attrP->name, attributeExisted);
       return false;
     }
 
@@ -559,9 +608,9 @@ bool valueAndTypeCheck(KjNode* attrP, OrionldAttributeType attributeType, bool a
       orionldError(OrionldBadRequestData, "Forbidden field for a LanguageProperty: json", attrP->name, 400);
       return false;
     }
-    else if ((languageMapP == NULL) && (attributeExisted == false))  // Attribute is new but the value is missing
+    else if ((languageMapP == NULL) && (requireValue == true))
     {
-      orionldError(OrionldBadRequestData, "Missing /languageMap/ field for LanguageProperty at creation time", attrP->name, 400);
+      missingFieldError("languageMap", "LanguageProperty", attrP->name, attributeExisted);
       return false;
     }
 
@@ -589,9 +638,9 @@ bool valueAndTypeCheck(KjNode* attrP, OrionldAttributeType attributeType, bool a
       orionldError(OrionldBadRequestData, "Forbidden field for a VocabProperty: json", attrP->name, 400);
       return false;
     }
-    else if ((vocabP == NULL) && (attributeExisted == false))  // Attribute is new but the value is missing
+    else if ((vocabP == NULL) && (requireValue == true))
     {
-      orionldError(OrionldBadRequestData, "Missing /vocab/ field for VocabProperty at creation time", attrP->name, 400);
+      missingFieldError("vocab", "VocabProperty", attrP->name, attributeExisted);
       return false;
     }
 
@@ -619,13 +668,23 @@ bool valueAndTypeCheck(KjNode* attrP, OrionldAttributeType attributeType, bool a
       orionldError(OrionldBadRequestData, "Forbidden field for a JsonProperty: vocab", attrP->name, 400);
       return false;
     }
-    else if ((jsonP == NULL) && (attributeExisted == false))  // Attribute is new but the value is missing
+    else if ((jsonP == NULL) && (requireValue == true))
     {
-      orionldError(OrionldBadRequestData, "Missing /json/ field for JsonProperty at creation time", attrP->name, 400);
+      missingFieldError("json", "JsonProperty", attrP->name, attributeExisted);
       return false;
     }
 
     valueP = jsonP;  // For test of null at  the end of the function
+  }
+
+  if ((attributeType == NoAttributeType) && (requireValue == true))
+  {
+    orionldError(OrionldBadRequestData,
+                 (attributeExisted == false) ? "Missing value/object/languageMap field for Attribute at creation time"
+                                             : "Missing value/object/languageMap field for Attribute",
+                 attrP->name,
+                 400);
+    return false;
   }
 
   if ((valueP != NULL) && (valueP->type == KjNull))
@@ -693,6 +752,12 @@ bool datasetIdCheck(KjNode* datasetIdP)
   if (datasetIdP->type != KjString)
   {
     orionldError(OrionldBadRequestData, "Invalid JSON type - not a string", datasetIdP->name, 400);
+    return false;
+  }
+
+  if (strcmp(datasetIdP->value.s, "urn:ngsi-ld:null") == 0)
+  {
+    orionldError(OrionldBadRequestData, "Invalid value for /datasetId/", datasetIdP->value.s, 400);
     return false;
   }
 
@@ -876,7 +941,7 @@ static bool isGeoJsonValue(KjNode* valueP)
 
     if (strcmp(nodeP->name, "type") == 0)
     {
-      if (orionldGeometryFromString(nodeP->value.s) != GeoNoGeometry)
+      if ((nodeP->type == KjString) && (orionldGeometryFromString(nodeP->value.s) != GeoNoGeometry))
         typePresent = true;
     }
     else if (strcmp(nodeP->name, "coordinates") == 0)
@@ -1159,6 +1224,9 @@ static bool pCheckAttributeObject
   OrionldAttributeType  attributeType = NoAttributeType;
   KjNode*               typeP;
 
+  // Reject an empty {} attribute/sub-attribute object up front, before type detection.
+  PCHECK_OBJECT_EMPTY(attrP, 0, "Empty attribute object is not allowed", attrP->name, 400);
+
   // Check for errors in the input payload for the attribute type
   if (pCheckAttributeType(attrP, &typeP, false) == false)
     return false;
@@ -1179,7 +1247,7 @@ static bool pCheckAttributeObject
     // Check for Deletion -
     // FIXME: Change ORIONLD_SERVICE_OPTION_ACCEPT_JSONLD_NULL for ... ORIONLD_SERVICE_OPTION_xxxxx
     //
-    if ((orionldState.serviceP->options & ORIONLD_SERVICE_OPTION_ACCEPT_JSONLD_NULL) != 0)
+    if ((orionldState.serviceP != NULL) && ((orionldState.serviceP->options & ORIONLD_SERVICE_OPTION_ACCEPT_JSONLD_NULL) != 0))
     {
       if (deletionWithTypePresent(attrP, typeP) == true)
         return true;
@@ -1250,6 +1318,9 @@ static bool pCheckAttributeObject
         return false;
       }
     }
+
+    // Normalize JSON-LD alias @type -> type after isGeoJsonValue/isJsonLiteral so @json literals keep @type.
+    typeP->name = (char*) "type";
 
     if ((attrTypeFromDb != NoAttributeType) && (attributeType != attrTypeFromDb))
     {
@@ -1363,13 +1434,35 @@ static bool pCheckAttributeObject
 
     if ((fieldP->type == KjString) && (strcmp(fieldP->value.s, "urn:ngsi-ld:null") == 0))
     {
-      KT_T(KtAttrNames, "Marking '%s' of '%s' for REMOVAL", fieldP->name, attrP->name);
-      fieldP->type = KjNull;
+      bool acceptNull = (orionldState.serviceP != NULL) &&
+                        ((orionldState.serviceP->options & ORIONLD_SERVICE_OPTION_ACCEPT_JSONLD_NULL) != 0);
+
+      //
+      // Whole-attribute deletion via value/object/... is handled before this loop
+      // by deletionWith[out]TypePresent. Never convert structural attribute fields
+      // (languageMap, datasetId, value, ...) to KjNull here on merge-patch routes, or
+      // they would bypass the value checks that follow on merge-patch routes.
+      //
+      bool structuralField =
+        (strcmp(fieldP->name, "value")       == 0) ||
+        (strcmp(fieldP->name, "object")      == 0) ||
+        (strcmp(fieldP->name, "languageMap") == 0) ||
+        (strcmp(fieldP->name, "vocab")       == 0) ||
+        (strcmp(fieldP->name, "json")        == 0) ||
+        (strcmp(fieldP->name, "type")        == 0) ||
+        (strcmp(fieldP->name, "datasetId")   == 0);
+
+      if ((acceptNull == false) || (structuralField == false))
+      {
+        KT_T(KtAttrNames, "Marking '%s' of '%s' for REMOVAL", fieldP->name, attrP->name);
+        fieldP->type    = KjNull;
+        fieldP->value.i = 0;
+      }
     }
 
     if (fieldP->type == KjNull)
     {
-      if ((orionldState.serviceP->options & ORIONLD_SERVICE_OPTION_ACCEPT_JSONLD_NULL) == 0)
+      if ((orionldState.serviceP == NULL) || ((orionldState.serviceP->options & ORIONLD_SERVICE_OPTION_ACCEPT_JSONLD_NULL) == 0))
       {
         char errorString[512];
         snprintf(errorString, sizeof(errorString),
@@ -1377,6 +1470,12 @@ static bool pCheckAttributeObject
                  entityId, attrP->name, fieldP->name);
         KT_E("%s", errorString);
         orionldError(OrionldBadRequestData, "Bad Input", errorString, 400);
+        return false;
+      }
+
+      if (strcmp(fieldP->name, "datasetId") == 0)
+      {
+        orionldError(OrionldBadRequestData, "Invalid JSON type - not a string", fieldP->name, 400);
         return false;
       }
 
@@ -1703,8 +1802,12 @@ bool pCheckAttribute
   // "Direct" Deletion?
   if ((attrP->type == KjString) && (strcmp(attrP->value.s, "urn:ngsi-ld:null") == 0))
   {
+    if ((orionldState.serviceP == NULL) || ((orionldState.serviceP->options & ORIONLD_SERVICE_OPTION_ACCEPT_JSONLD_NULL) == 0))
+      return pCheckAttributeNull(entityId, attrP);
+
     KT_T(KtAttrNames, "Marking '%s' for REMOVAL", attrP->name);
-    attrP->type = KjNull;
+    attrP->type    = KjNull;
+    attrP->value.i = 0;
     return true;
   }
 

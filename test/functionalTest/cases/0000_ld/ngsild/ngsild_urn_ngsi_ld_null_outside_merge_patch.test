@@ -1,0 +1,206 @@
+# Copyright 2026 FIWARE Foundation e.V.
+#
+# This file is part of Orion-LD Context Broker.
+#
+# Orion-LD Context Broker is free software: you can redistribute it and/or
+# modify it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# Orion-LD Context Broker is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero
+# General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with Orion-LD Context Broker. If not, see http://www.gnu.org/licenses/.
+#
+# For those usages not covered by this license please contact with
+# orionld at fiware dot org
+
+# VALGRIND_READY - to mark the test ready for valgrindTestSuite.sh
+
+--NAME--
+urn:ngsi-ld:null as attribute value outside merge-patch, and as datasetId
+
+--SHELL-INIT--
+dbInit CB
+orionldStart CB -experimental
+
+--SHELL--
+
+#
+# 01. Create E1 with an attribute A, value 1
+# 02. PATCH /entities/E1/attrs with A: urn:ngsi-ld:null - see 400
+# 03. POST /entities/E1/attrs with A: urn:ngsi-ld:null - see 400
+# 04. POST /entities with an attribute B: urn:ngsi-ld:null - see 400
+# 05. POST /entities/E1/attrs with an attribute B whose datasetId is urn:ngsi-ld:null - see 400
+# 06. GET E1 - see A with value 1, and no B
+# 07. PATCH /entities/E1 (merge-patch) with A: urn:ngsi-ld:null - see 204
+# 08. GET E1 - see no A
+#
+
+echo "01. Create E1 with an attribute A, value 1"
+echo "=========================================="
+orionCurl --url /ngsi-ld/v1/entities -X POST --payload '{"id": "urn:ngsi-ld:T:E1", "type": "T", "A": {"type": "Property", "value": 1}}'
+echo
+echo
+
+
+echo "02. PATCH /entities/E1/attrs with A: urn:ngsi-ld:null - see 400"
+echo "==============================================================="
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1/attrs -X PATCH --payload '{"A": "urn:ngsi-ld:null"}'
+echo
+echo
+
+
+echo "03. POST /entities/E1/attrs with A: urn:ngsi-ld:null - see 400"
+echo "=============================================================="
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1/attrs -X POST --payload '{"A": "urn:ngsi-ld:null"}'
+echo
+echo
+
+
+echo "04. POST /entities with an attribute B: urn:ngsi-ld:null - see 400"
+echo "=================================================================="
+orionCurl --url /ngsi-ld/v1/entities -X POST --payload '{"id": "urn:ngsi-ld:T:E2", "type": "T", "B": "urn:ngsi-ld:null"}'
+echo
+echo
+
+
+echo "05. POST /entities/E1/attrs with an attribute B whose datasetId is urn:ngsi-ld:null - see 400"
+echo "============================================================================================="
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1/attrs -X POST --payload '{"B": {"type": "Property", "value": 1, "datasetId": "urn:ngsi-ld:null"}}'
+echo
+echo
+
+
+echo "06. GET E1 - see A with value 1, and no B"
+echo "========================================="
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1
+echo
+echo
+
+
+echo "07. PATCH /entities/E1 (merge-patch) with A: urn:ngsi-ld:null - see 204"
+echo "======================================================================="
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1 -X PATCH --payload '{"A": "urn:ngsi-ld:null"}'
+echo
+echo
+
+
+echo "08. GET E1 - see no A"
+echo "====================="
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1
+echo
+echo
+
+
+--REGEXPECT--
+01. Create E1 with an attribute A, value 1
+==========================================
+HTTP/1.1 201 Created
+Content-Length: 0
+Date: REGEX(.*)
+Location: /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1
+
+
+
+02. PATCH /entities/E1/attrs with A: urn:ngsi-ld:null - see 400
+===============================================================
+HTTP/1.1 400 Bad Request
+Content-Length: 217
+Content-Type: application/json
+Date: REGEX(.*)
+
+{
+    "detail": "https://uri.etsi.org/ngsi-ld/default-context/A",
+    "title": "The use of NULL value is not recommended for JSON-LD (the whole attribute gets ignored)",
+    "type": "https://uri.etsi.org/ngsi-ld/errors/BadRequestData"
+}
+
+
+03. POST /entities/E1/attrs with A: urn:ngsi-ld:null - see 400
+==============================================================
+HTTP/1.1 400 Bad Request
+Content-Length: 217
+Content-Type: application/json
+Date: REGEX(.*)
+
+{
+    "detail": "https://uri.etsi.org/ngsi-ld/default-context/A",
+    "title": "The use of NULL value is not recommended for JSON-LD (the whole attribute gets ignored)",
+    "type": "https://uri.etsi.org/ngsi-ld/errors/BadRequestData"
+}
+
+
+04. POST /entities with an attribute B: urn:ngsi-ld:null - see 400
+==================================================================
+HTTP/1.1 400 Bad Request
+Content-Length: 217
+Content-Type: application/json
+Date: REGEX(.*)
+
+{
+    "detail": "https://uri.etsi.org/ngsi-ld/default-context/B",
+    "title": "The use of NULL value is not recommended for JSON-LD (the whole attribute gets ignored)",
+    "type": "https://uri.etsi.org/ngsi-ld/errors/BadRequestData"
+}
+
+
+05. POST /entities/E1/attrs with an attribute B whose datasetId is urn:ngsi-ld:null - see 400
+=============================================================================================
+HTTP/1.1 400 Bad Request
+Content-Length: 303
+Content-Type: application/json
+Date: REGEX(.*)
+
+{
+    "detail": "The use of NULL value is not recommended for JSON-LD (the whole attribute gets ignored) - for the entity 'urn:unknown:id', attribute 'https://uri.etsi.org/ngsi-ld/default-context/B', attribute field 'datasetId'",
+    "title": "Bad Input",
+    "type": "https://uri.etsi.org/ngsi-ld/errors/BadRequestData"
+}
+
+
+06. GET E1 - see A with value 1, and no B
+=========================================
+HTTP/1.1 200 OK
+Content-Length: 70
+Content-Type: application/json
+Date: REGEX(.*)
+Link: <https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-contextREGEX(.*)
+
+{
+    "A": {
+        "type": "Property",
+        "value": 1
+    },
+    "id": "urn:ngsi-ld:T:E1",
+    "type": "T"
+}
+
+
+07. PATCH /entities/E1 (merge-patch) with A: urn:ngsi-ld:null - see 204
+=======================================================================
+HTTP/1.1 204 No Content
+Date: REGEX(.*)
+
+
+
+08. GET E1 - see no A
+=====================
+HTTP/1.1 200 OK
+Content-Length: 36
+Content-Type: application/json
+Date: REGEX(.*)
+Link: <https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-contextREGEX(.*)
+
+{
+    "id": "urn:ngsi-ld:T:E1",
+    "type": "T"
+}
+
+
+--TEARDOWN--
+brokerStop CB
+dbDrop CB

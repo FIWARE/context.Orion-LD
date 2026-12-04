@@ -22,14 +22,38 @@
 *
 * Author: Ken Zangelin
 */
+#include <limits.h>                                            // INT_MAX
+#include <stdint.h>                                            // SIZE_MAX
+#include <stdio.h>                                             // snprintf
+#include <stdlib.h>                                            // malloc, realloc
+#include <string.h>                                            // memcpy
+
 extern "C"
 {
 #include "ktrace/kTrace.h"                                     // KT_*
 #include "kalloc/kaStrdup.h"                                   // kaStrdup
 }
 
+#include "orionld/types/OrionLdRestService.h"                 // OrionLdRestService
 #include "orionld/common/orionldState.h"                       // orionldState
+#include "orionld/common/orionldError.h"                       // orionldError
 #include "orionld/mhd/mhdConnectionPayloadRead.h"              // Own interface
+
+
+
+// -----------------------------------------------------------------------------
+//
+// payloadGrowCapacity - smallest power of two >= max(8192, needed)
+//
+static size_t payloadGrowCapacity(size_t needed)
+{
+  size_t cap = 8192;
+
+  while ((cap < needed) && (cap <= (SIZE_MAX >> 1)))
+    cap <<= 1;
+
+  return (cap < needed)? needed : cap;
+}
 
 
 
@@ -45,29 +69,20 @@ MHD_Result mhdConnectionPayloadRead
 {
   size_t  dataLen = *upload_data_size;
 
-#if 0
-  // Special case when the service isn't found - need to just eat the payload body
   //
-  // This outdeffed part is needed for the broker not to crash when a (possible large) payload body
-  // is supplied for a service that does not exist, for example "POST /ngsi-ld/v1/entityOperations" (note that "/create" is missing)
+  // Unknown service (404/405), unimplemented stub (501), or request already rejected in
+  // mhdConnectionInit: mhdConnectionTreat jumps straight to respond without reading payload.
+  // Drain the body cleanly instead of writing it to preallocReqBuf in this case.
   //
-  // However, including this piece of code messes up the brokers DDS functionality.
+  // mhdConnectionInit sets an error status whenever it leaves serviceP as NULL, so the status
+  // is what is checked here. Programs that use this function without the service table
+  // (ftClient) have no serviceP at all and must still get their payload.
   //
-  // In the failing DDS functests (due to undeffing what's below), this function (mhdConnectionPayloadRead) isn't even called.
-  // As there are so many (hundreds) valgrind errors in eProsima's DDS libraries, I can't even debug this.
-  //
-  // So, for now, not including it.
-  //
-  // DDS functionality is way more importante than a bug that no external user has even found yet (fount it myself by mistake).
-  // I had to remove a part (step 00) of the functest "ngsild_issue_1783.test" testing this fix, that is now outdeffed.
-  //
-  if (orionldState.serviceP == NULL)
+  if ((orionldState.httpStatusCode >= 400) || ((orionldState.serviceP != NULL) && (orionldState.serviceP->notImplemented == true)))
   {
-    KT_W("Acknowledge the data and return");
-    *upload_data_size = 0;  // Acknowledge the data and return
+    *upload_data_size = 0;
     return MHD_YES;
   }
-#endif
 
   //
   // If the HTTP header says the request is bigger than inReqPayloadMaxSize,
@@ -82,7 +97,7 @@ MHD_Result mhdConnectionPayloadRead
   // See github issue:
   //   https://github.com/telefonicaid/fiware-orion/issues/2761
   //
-  if ((unsigned long long) orionldState.in.contentLength > inReqPayloadMaxSize)
+  if ((orionldState.in.contentLength < 0) || ((unsigned long long) orionldState.in.contentLength > inReqPayloadMaxSize))
   {
     //
     // Errors can't be returned yet, postpone ...
@@ -92,17 +107,38 @@ MHD_Result mhdConnectionPayloadRead
   }
 
   //
-  // First call with payload - use the pre-allocated  "orionldState.preallocReqBuf" if possible,
-  // otherwise allocate a bigger buffer
+  // Enforce the runtime max payload limit on the accumulated size as it grows.
   //
-  // FIXME P1: This could be done in "Part I" instead, saving an "if" for each "Part II" call
-  //           Once we *really* look to scratch some efficiency, this change should be made.
-  //
-  if (orionldState.in.payloadSize == 0)  // First call with payload
+  if ((orionldState.in.payloadSize < 0) ||
+      (dataLen > (size_t) INT_MAX) ||
+      ((size_t) orionldState.in.payloadSize > (size_t) INT_MAX - dataLen) ||
+      (dataLen > inReqPayloadMaxSize) ||
+      ((uint64_t) orionldState.in.payloadSize > inReqPayloadMaxSize - dataLen))
   {
-    if (orionldState.in.contentLength >= (int) sizeof(orionldState.preallocReqBuf))
+    char detail[256];
+
+    snprintf(detail, sizeof(detail), "payload size exceeds max size supported: %llu", inReqPayloadMaxSize);
+    orionldError(OrionldBadRequestData, "Request Entity too large", detail, 413);
+    *upload_data_size = 0;
+    return MHD_YES;
+  }
+
+  size_t payloadSize = (size_t) orionldState.in.payloadSize;
+  size_t needed      = payloadSize + dataLen;
+  size_t neededAlloc = needed + 1;
+
+  if (orionldState.in.payload == NULL)
+  {
+    if ((orionldState.in.contentLength >= (int) sizeof(orionldState.preallocReqBuf)) ||
+        (neededAlloc > sizeof(orionldState.preallocReqBuf)))
     {
-      orionldState.in.payload = (char*) malloc(orionldState.in.contentLength + 1);
+      size_t cap = (orionldState.in.contentLength >= (int) sizeof(orionldState.preallocReqBuf))
+                     ? (size_t) orionldState.in.contentLength + 1
+                     : payloadGrowCapacity(neededAlloc);
+      if (cap < neededAlloc)
+        cap = payloadGrowCapacity(neededAlloc);
+
+      orionldState.in.payload = (char*) malloc(cap);
       if (orionldState.in.payload == NULL)
       {
         KT_E("Out of memory!!!");
@@ -112,12 +148,45 @@ MHD_Result mhdConnectionPayloadRead
     else
       orionldState.in.payload = orionldState.preallocReqBuf;
   }
+  else if (orionldState.in.payload == orionldState.preallocReqBuf)
+  {
+    if (neededAlloc > sizeof(orionldState.preallocReqBuf))
+    {
+      size_t newCap = payloadGrowCapacity(neededAlloc);
+      char*  buf    = (char*) malloc(newCap);
+      if (buf == NULL)
+      {
+        KT_E("Out of memory!!!");
+        return MHD_NO;
+      }
+      memcpy(buf, orionldState.preallocReqBuf, payloadSize);
+      orionldState.in.payload = buf;
+    }
+  }
+  else
+  {
+    bool   contentSized = (orionldState.in.contentLength >= (int) sizeof(orionldState.preallocReqBuf)) &&
+                          (payloadSize <= (size_t) orionldState.in.contentLength);
+    size_t knownCap     = contentSized? ((size_t) orionldState.in.contentLength + 1)
+                                      : payloadGrowCapacity(payloadSize + 1);
+    if (neededAlloc > knownCap)
+    {
+      size_t newCap = payloadGrowCapacity(neededAlloc);
+      char*  buf    = (char*) realloc(orionldState.in.payload, newCap);
+      if (buf == NULL)
+      {
+        KT_E("Out of memory!!!");
+        return MHD_NO;
+      }
+      orionldState.in.payload = buf;
+    }
+  }
 
   // Copy the chunk
-  memcpy(&orionldState.in.payload[orionldState.in.payloadSize], upload_data, dataLen);
+  memcpy(&orionldState.in.payload[payloadSize], upload_data, dataLen);
 
   // Add to the size of the accumulated read buffer
-  orionldState.in.payloadSize += dataLen;
+  orionldState.in.payloadSize = (int) needed;
 
   // Zero-terminate the payload
   orionldState.in.payload[orionldState.in.payloadSize] = 0;

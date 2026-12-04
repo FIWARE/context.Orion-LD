@@ -1,0 +1,281 @@
+# Copyright 2026 FIWARE Foundation e.V.
+#
+# This file is part of Orion-LD Context Broker.
+#
+# Orion-LD Context Broker is free software: you can redistribute it and/or
+# modify it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# Orion-LD Context Broker is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero
+# General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with Orion-LD Context Broker. If not, see http://www.gnu.org/licenses/.
+#
+# For those usages not covered by this license please contact with
+# orionld at fiware dot org
+
+
+# VALGRIND_READY - to mark the test ready for valgrindTestSuite.sh
+
+--NAME--
+Delete and modify a subscription while the response to one of its notifications is awaited
+
+--SHELL-INIT--
+dbInit CB
+orionldStart CB -experimental
+accumulatorStart --pretty-print 127.0.0.1 ${LISTENER_PORT}
+
+--SHELL--
+
+#
+# The endpoint /noresponse of the test client answers after 10 seconds, while the broker awaits
+# the response of a notification for up to 5 seconds before it records a failure for the subscription.
+#
+# 01. Create a subscription S1 on entity type T, to /noresponse
+# 02. Create an entity E1 of type T - a notification for S1 is sent and its response awaited
+# 03. Delete S1, while the response is awaited
+# 04. Sleep 6 seconds - longer than the broker awaits the response
+# 05. GET all subscriptions - see an empty array
+# 06. Create a subscription S2 on entity type T, to /noresponse
+# 07. Create an entity E2 of type T - a notification for S2 is sent and its response awaited
+# 08. Modify S2 (q and endpoint), while the response is awaited
+# 09. Sleep 6 seconds - longer than the broker awaits the response
+# 10. GET S2 - see the new q and endpoint, and the failure of the notification of step 07
+#
+
+echo "01. Create a subscription S1 on entity type T, to /noresponse"
+echo "============================================================="
+payload='{
+  "id": "urn:ngsi-ld:Subscription:S1",
+  "type": "Subscription",
+  "entities": [ { "type": "T" } ],
+  "notification": {
+    "endpoint": {
+      "uri": "http://127.0.0.1:'${LISTENER_PORT}'/noresponse"
+    }
+  }
+}'
+orionCurl --url /ngsi-ld/v1/subscriptions -X POST --payload "$payload"
+echo
+echo
+
+
+echo "02. Create an entity E1 of type T - a notification for S1 is sent and its response awaited"
+echo "=========================================================================================="
+payload='{
+  "id": "urn:ngsi-ld:T:E1",
+  "type": "T",
+  "A": {
+    "type": "Property",
+    "value": 1
+  }
+}'
+orionCurl --url /ngsi-ld/v1/entities -X POST --payload "$payload"
+echo
+echo
+
+
+echo "03. Delete S1, while the response is awaited"
+echo "============================================"
+sleep 1
+orionCurl --url /ngsi-ld/v1/subscriptions/urn:ngsi-ld:Subscription:S1 -X DELETE
+echo
+echo
+
+
+echo "04. Sleep 6 seconds - longer than the broker awaits the response"
+echo "================================================================"
+sleep 6
+echo Slept 6 seconds
+echo
+echo
+
+
+echo "05. GET all subscriptions - see an empty array"
+echo "=============================================="
+orionCurl --url /ngsi-ld/v1/subscriptions
+echo
+echo
+
+
+echo "06. Create a subscription S2 on entity type T, to /noresponse"
+echo "============================================================="
+payload='{
+  "id": "urn:ngsi-ld:Subscription:S2",
+  "type": "Subscription",
+  "entities": [ { "type": "T" } ],
+  "notification": {
+    "endpoint": {
+      "uri": "http://127.0.0.1:'${LISTENER_PORT}'/noresponse"
+    }
+  }
+}'
+orionCurl --url /ngsi-ld/v1/subscriptions -X POST --payload "$payload"
+echo
+echo
+
+
+echo "07. Create an entity E2 of type T - a notification for S2 is sent and its response awaited"
+echo "=========================================================================================="
+payload='{
+  "id": "urn:ngsi-ld:T:E2",
+  "type": "T",
+  "A": {
+    "type": "Property",
+    "value": 2
+  }
+}'
+orionCurl --url /ngsi-ld/v1/entities -X POST --payload "$payload"
+echo
+echo
+
+
+echo "08. Modify S2 (q and endpoint), while the response is awaited"
+echo "============================================================="
+sleep 1
+payload='{
+  "q": "A>0",
+  "notification": {
+    "endpoint": {
+      "uri": "http://127.0.0.1:'${LISTENER_PORT}'/notify"
+    }
+  }
+}'
+orionCurl --url /ngsi-ld/v1/subscriptions/urn:ngsi-ld:Subscription:S2 -X PATCH --payload "$payload"
+echo
+echo
+
+
+echo "09. Sleep 6 seconds - longer than the broker awaits the response"
+echo "================================================================"
+sleep 6
+echo Slept 6 seconds
+echo
+echo
+
+
+echo "10. GET S2 - see the new q and endpoint, and the failure of the notification of step 07"
+echo "======================================================================================="
+orionCurl --url /ngsi-ld/v1/subscriptions/urn:ngsi-ld:Subscription:S2
+echo
+echo
+
+
+--REGEXPECT--
+01. Create a subscription S1 on entity type T, to /noresponse
+=============================================================
+HTTP/1.1 201 Created
+Content-Length: 0
+Date: REGEX(.*)
+Location: /ngsi-ld/v1/subscriptions/urn:ngsi-ld:Subscription:S1
+
+
+
+02. Create an entity E1 of type T - a notification for S1 is sent and its response awaited
+==========================================================================================
+HTTP/1.1 201 Created
+Content-Length: 0
+Date: REGEX(.*)
+Location: /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1
+
+
+
+03. Delete S1, while the response is awaited
+============================================
+HTTP/1.1 204 No Content
+Date: REGEX(.*)
+
+
+
+04. Sleep 6 seconds - longer than the broker awaits the response
+================================================================
+Slept 6 seconds
+
+
+05. GET all subscriptions - see an empty array
+==============================================
+HTTP/1.1 200 OK
+Content-Length: 2
+Content-Type: application/json
+Date: REGEX(.*)
+Link: <https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-contextREGEX(.*)
+
+[]
+
+
+06. Create a subscription S2 on entity type T, to /noresponse
+=============================================================
+HTTP/1.1 201 Created
+Content-Length: 0
+Date: REGEX(.*)
+Location: /ngsi-ld/v1/subscriptions/urn:ngsi-ld:Subscription:S2
+
+
+
+07. Create an entity E2 of type T - a notification for S2 is sent and its response awaited
+==========================================================================================
+HTTP/1.1 201 Created
+Content-Length: 0
+Date: REGEX(.*)
+Location: /ngsi-ld/v1/entities/urn:ngsi-ld:T:E2
+
+
+
+08. Modify S2 (q and endpoint), while the response is awaited
+=============================================================
+HTTP/1.1 204 No Content
+Date: REGEX(.*)
+
+
+
+09. Sleep 6 seconds - longer than the broker awaits the response
+================================================================
+Slept 6 seconds
+
+
+10. GET S2 - see the new q and endpoint, and the failure of the notification of step 07
+=======================================================================================
+HTTP/1.1 200 OK
+Content-Length: 575
+Content-Type: application/json
+Date: REGEX(.*)
+Link: <https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-contextREGEX(.*)
+
+{
+    "entities": [
+        {
+            "type": "T"
+        }
+    ],
+    "id": "urn:ngsi-ld:Subscription:S2",
+    "isActive": true,
+    "jsonldContext": "https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context-v1.9.jsonld",
+    "notification": {
+        "consecutiveErrors": 1,
+        "endpoint": {
+            "accept": "application/json",
+            "uri": "http://127.0.0.1:REGEX(\d+)/notify"
+        },
+        "format": "normalized",
+        "lastErrorReason": "Timeout awaiting response from notification endpoint",
+        "lastFailure": "REGEX(.*)",
+        "lastNotification": "REGEX(.*)",
+        "status": "failed",
+        "timesFailed": 1,
+        "timesSent": 1
+    },
+    "origin": "cache",
+    "q": "A>0",
+    "status": "active",
+    "type": "Subscription"
+}
+
+
+--TEARDOWN--
+brokerStop CB
+accumulatorStop
+dbDrop CB
