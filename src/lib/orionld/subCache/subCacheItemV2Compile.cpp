@@ -98,17 +98,19 @@ static void stringFilterBuild(SubCacheItem* sciP, StringFilter* stringFilterP, c
 
   //
   // A 'q' with an OR in it has no NGSIv2 equivalent - NGSIv2 only knows AND. The
-  // write path already deals with that: it stores the never-matching "P;!P"
-  // ("P Exists AND P Does Not Exist") so that the NGSIv2 side stays out of the way
-  // and the subscription is decided by the NGSI-LD 'q' (the QNode tree) alone.
+  // write path already deals with that: it stores the never-matching "P;!P" as 'q'
+  // and "P.P;!P.P" as 'mq' ("P Exists AND P Does Not Exist") so that the NGSIv2 side
+  // stays out of the way and the subscription is decided by the NGSI-LD 'q' (the QNode tree) alone.
   //
-  // Both spellings are taken as-is: "P;!P" holds no attribute name to translate,
-  // and running it through the compaction below would turn it into a filter that
-  // matches EVERYTHING - the exact opposite of what it is there for.
+  // These spellings are taken as-is: they hold no attribute name to translate,
+  // and running them through the compaction below would turn them into a filter that
+  // matches EVERYTHING (or doesn't parse at all) - the exact opposite of what they are there for.
   //
-  if ((strcmp(dbQ, "P;!P") == 0) || (strchr(dbQ, '|') != NULL))
+  if ((strcmp(dbQ, "P;!P") == 0) || (strcmp(dbQ, "P.P;!P.P") == 0) || (strchr(dbQ, '|') != NULL))
   {
-    if (stringFilterP->parse((char*) "P;!P", &errorString) == false)
+    char* neverMatching = (char*) ((strcmp(member, "mq") == 0)? "P.P;!P.P" : "P;!P");
+
+    if (stringFilterP->parse(neverMatching, &errorString) == false)
       KT_E("Sub '%s': unable to build the never-matching NGSIv2 '%s': %s", sciP->subId, member, errorString.c_str());
 
     KT_T(KtSubCache, "Sub '%s': NGSIv2 '%s' is the never-matching filter ('%s') - the NGSI-LD 'q' decides", sciP->subId, member, dbQ);
