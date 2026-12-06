@@ -483,6 +483,13 @@ bool orionldPatchAttribute(void)
       if (pCheckAttribute(entityId, orionldState.requestTree, true, attrType, true, NULL) == false)
         return false;
 
+      // NGSI-LD Null deletes sub-attributes, but Partial Attribute update can't delete the attribute itself (TS 104 175, 10.2.5.1)
+      if (orionldState.requestTree->type == KjNull)
+      {
+        orionldError(OrionldBadRequestData, "Partial Attribute update cannot delete the attribute itself", orionldState.in.pathAttrExpanded, 400);
+        return false;
+      }
+
       // Keep untouched initial state of the entity in the database - for alterations (to check for false updates)
       KjNode* initialDbEntityP = kjClone(orionldState.kjsonP, dbEntityP);
 

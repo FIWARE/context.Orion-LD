@@ -1479,6 +1479,12 @@ static bool pCheckAttributeObject
         return false;
       }
 
+      //
+      // A sub-attribute to be deleted needs its name expanded, just like any other sub-attribute
+      // (orionldSubAttributeExpand leaves special and already expanded names as they are)
+      //
+      fieldP->name = orionldSubAttributeExpand(orionldState.contextP, fieldP->name, true, NULL);
+
       fieldP = next;
       continue;  // NULL, all good. Next!
     }

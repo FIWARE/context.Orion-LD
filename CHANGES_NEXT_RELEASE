@@ -11,6 +11,7 @@
   #XXXX - '"@context": []' is a 400, and an @context array holding only the core context no longer breaks a JSON-LD response. An @context array with a single URL that can't be downloaded now gets its 504 response (it got none)
   #XXXX - A VocabProperty sub-attribute no longer breaks the entity render; its vocab is compacted in responses and notifications and is kept out of TRoE (as VocabProperty attributes are)
   #XXXX - Attribute payload checks: POST and PATCH /entities/{entityId}/attrs and batch update require the value of an attribute (value, object, languageMap, vocab or json) also when the attribute exists; batch upsert with ?options=update gives a 207 error instead of a 500. 'urn:ngsi-ld:null' as an attribute value is a 400 except in merge-patch, and always as a datasetId. An empty attribute or sub-attribute object is a 400. PATCH /entities/{entityId}/attrs/{attrId} with a datasetId gives 501. In non-experimental mode, PATCH /entities/{entityId}/attrs reports invalid attributes as notUpdated in a 207 instead of a 400
+  #XXXX - PATCH /entities/{entityId}/attrs/{attrId} (Partial Attribute update) supports NGSI-LD Null, in default and experimental mode: a sub-attribute set to 'urn:ngsi-ld:null', in the concise format or as the value/object/languageMap of a normalized sub-attribute, is deleted. It used to be a 400. An NGSI-LD Null as the value of the attribute itself is a 400, as this operation can't delete the attribute (TS 104 175, clause 10.2.5)
 
 ## New Features
 N/A
