@@ -59,6 +59,7 @@ extern "C"
 #include "orionld/kjTree/kjTreeRegistrationInfoExtract.h"                 // kjTreeRegistrationInfoExtract
 #include "orionld/mongoCppLegacy/mongoCppLegacyEntityAttributeLookup.h"   // mongoCppLegacyEntityAttributeLookup
 #include "orionld/mongoCppLegacy/mongoCppLegacyEntityFieldReplace.h"      // mongoCppLegacyEntityFieldReplace
+#include "orionld/mongoCppLegacy/mongoCppLegacyEntitySubAttributesDelete.h"  // mongoCppLegacyEntitySubAttributesDelete
 #include "orionld/mongoCppLegacy/mongoCppLegacyRegistrationLookup.h"      // mongoCppLegacyRegistrationLookup
 #include "orionld/mongoCppLegacy/mongoCppLegacyDatasetGet.h"              // mongoCppLegacyDatasetGet
 #include "orionld/legacyDriver/kjTreeToCompoundValue.h"                   // kjTreeToCompoundValue
@@ -806,6 +807,13 @@ bool legacyPatchAttribute(void)
   if (pCheckAttribute(entityId, inAttribute, true, attributeType, true, contextItemP) == false)
     return false;
 
+  // NGSI-LD Null deletes sub-attributes, but Partial Attribute update can't delete the attribute itself (TS 104 175, 10.2.5.1)
+  if (inAttribute->type == KjNull)
+  {
+    orionldError(OrionldBadRequestData, "Partial Attribute update cannot delete the attribute itself", attrNameExpanded, 400);
+    return false;
+  }
+
 
 
   //
@@ -885,6 +893,30 @@ bool legacyPatchAttribute(void)
   // 8. Merge dbAttributeP into inAttribute
   //
   kjAttributeMerge(inAttribute, dbAttributeP, dbAttributeTypeNodeP, inType, dbCreatedAt);
+
+  //
+  // Sub-attributes set to NGSI-LD Null (KjNull after pCheckAttribute) are deleted.
+  // kjAttributeMerge didn't copy them over from the DB, here they're removed from the merged attribute,
+  // and as mongoBackend keeps the metadata it isn't given, they're deleted from the DB before the update.
+  //
+  KjNode* deletedV = kjArray(orionldState.kjsonP, NULL);
+  KjNode* subAttrP = inAttribute->value.firstChildP;
+
+  while (subAttrP != NULL)
+  {
+    KjNode* next = subAttrP->next;
+
+    if (subAttrP->type == KjNull)
+    {
+      kjChildRemove(inAttribute, subAttrP);
+      kjChildAdd(deletedV, kjString(orionldState.kjsonP, NULL, subAttrP->name));
+    }
+
+    subAttrP = next;
+  }
+
+  if (deletedV->value.firstChildP != NULL)
+    mongoCppLegacyEntitySubAttributesDelete(entityId, attrNameExpandedEq, deletedV);
 
   //
   // 9.  Convert merged inAttribute into a ContextElement

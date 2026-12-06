@@ -56,6 +56,7 @@ SET (SOURCES
     mongoCppLegacyEntitiesQuery.cpp
     mongoCppLegacyEntityFieldReplace.cpp
     mongoCppLegacyEntityFieldDelete.cpp
+    mongoCppLegacyEntitySubAttributesDelete.cpp
     mongoCppLegacyEntitiesAttributeLookup.cpp
     mongoCppLegacyDatasetGet.cpp
     mongoCppLegacyEntityTypeGet.cpp

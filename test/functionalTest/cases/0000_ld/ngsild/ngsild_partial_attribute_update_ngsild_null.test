@@ -1,0 +1,313 @@
+# Copyright 2026 FIWARE Foundation e.V.
+#
+# This file is part of Orion-LD Context Broker.
+#
+# Orion-LD Context Broker is free software: you can redistribute it and/or
+# modify it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# Orion-LD Context Broker is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero
+# General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with Orion-LD Context Broker. If not, see http://www.gnu.org/licenses/.
+#
+# For those usages not covered by this license please contact with
+# orionld at fiware dot org
+
+# VALGRIND_READY - to mark the test ready for valgrindTestSuite.sh
+
+--NAME--
+Partial Attribute update with NGSI-LD Null, deleting sub-attributes - experimental mode
+
+--SHELL-INIT--
+dbInit CB
+orionldStart CB -experimental
+
+--SHELL--
+
+#
+# 01. Create E1 with an attribute P that has the sub-attributes unitCode, observedAt, S1, S2, S3, R1 and L1
+# 02. PATCH /entities/E1/attrs/P, deleting S1 in the concise format ("S1": "urn:ngsi-ld:null") - see 204
+# 03. PATCH /entities/E1/attrs/P, deleting S2 in the normalized format, with type - see 204
+# 04. PATCH /entities/E1/attrs/P, updating the value and deleting S3 (without type) and R1 (a Relationship) - see 204
+# 05. PATCH /entities/E1/attrs/P, deleting L1 (a LanguageProperty, {"@none": "urn:ngsi-ld:null"}) and unitCode - see 204
+# 06. PATCH /entities/E1/attrs/P, deleting S9, that doesn't exist - see 204
+# 07. GET E1 - see P with value 8 and observedAt, and no other sub-attributes
+# 08. See E1 in the database - P's md holds only observedAt, and mdNames is [ "observedAt" ]
+# 09. PATCH /entities/E1/attrs/P, with the value of P an NGSI-LD Null - see 400 (the attribute itself can't be deleted)
+# 10. PATCH /entities/E1/attrs/P, with type and the value of P an NGSI-LD Null - see 400
+# 11. GET E1 - see no change
+#
+
+echo "01. Create E1 with an attribute P that has the sub-attributes unitCode, observedAt, S1, S2, S3, R1 and L1"
+echo "========================================================================================================"
+payload='{
+  "id": "urn:ngsi-ld:T:E1",
+  "type": "T",
+  "P": {
+    "type": "Property",
+    "value": 1,
+    "unitCode": "CEL",
+    "observedAt": "2026-12-06T10:00:00.000Z",
+    "S1": { "type": "Property", "value": 1 },
+    "S2": { "type": "Property", "value": 2 },
+    "S3": { "type": "Property", "value": 3 },
+    "R1": { "type": "Relationship", "object": "urn:ngsi-ld:T:E2" },
+    "L1": { "type": "LanguageProperty", "languageMap": { "en": "one", "es": "uno" } }
+  }
+}'
+orionCurl --url /ngsi-ld/v1/entities --payload "$payload"
+echo
+echo
+
+
+echo "02. PATCH /entities/E1/attrs/P, deleting S1 in the concise format (\"S1\": \"urn:ngsi-ld:null\") - see 204"
+echo "======================================================================================================"
+payload='{
+  "S1": "urn:ngsi-ld:null"
+}'
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1/attrs/P --payload "$payload" -X PATCH
+echo
+echo
+
+
+echo "03. PATCH /entities/E1/attrs/P, deleting S2 in the normalized format, with type - see 204"
+echo "========================================================================================="
+payload='{
+  "S2": { "type": "Property", "value": "urn:ngsi-ld:null" }
+}'
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1/attrs/P --payload "$payload" -X PATCH
+echo
+echo
+
+
+echo "04. PATCH /entities/E1/attrs/P, updating the value and deleting S3 (without type) and R1 (a Relationship) - see 204"
+echo "==================================================================================================================="
+payload='{
+  "value": 8,
+  "S3": { "value": "urn:ngsi-ld:null" },
+  "R1": { "type": "Relationship", "object": "urn:ngsi-ld:null" }
+}'
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1/attrs/P --payload "$payload" -X PATCH
+echo
+echo
+
+
+echo "05. PATCH /entities/E1/attrs/P, deleting L1 (a LanguageProperty, {\"@none\": \"urn:ngsi-ld:null\"}) and unitCode - see 204"
+echo "======================================================================================================================"
+payload='{
+  "L1": { "type": "LanguageProperty", "languageMap": { "@none": "urn:ngsi-ld:null" } },
+  "unitCode": "urn:ngsi-ld:null"
+}'
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1/attrs/P --payload "$payload" -X PATCH
+echo
+echo
+
+
+echo "06. PATCH /entities/E1/attrs/P, deleting S9, that doesn't exist - see 204"
+echo "========================================================================="
+payload='{
+  "S9": "urn:ngsi-ld:null"
+}'
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1/attrs/P --payload "$payload" -X PATCH
+echo
+echo
+
+
+echo "07. GET E1 - see P with value 8 and observedAt, and no other sub-attributes"
+echo "==========================================================================="
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1
+echo
+echo
+
+
+echo "08. See E1 in the database - P's md holds only observedAt, and mdNames is [ \"observedAt\" ]"
+echo "=========================================================================================="
+mongoCmd2 ftest "db.entities.findOne()"
+echo
+echo
+
+
+echo "09. PATCH /entities/E1/attrs/P, with the value of P an NGSI-LD Null - see 400 (the attribute itself can't be deleted)"
+echo "====================================================================================================================="
+payload='{
+  "value": "urn:ngsi-ld:null"
+}'
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1/attrs/P --payload "$payload" -X PATCH
+echo
+echo
+
+
+echo "10. PATCH /entities/E1/attrs/P, with type and the value of P an NGSI-LD Null - see 400"
+echo "======================================================================================"
+payload='{
+  "type": "Property",
+  "value": "urn:ngsi-ld:null"
+}'
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1/attrs/P --payload "$payload" -X PATCH
+echo
+echo
+
+
+echo "11. GET E1 - see no change"
+echo "=========================="
+orionCurl --url /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1
+echo
+echo
+
+
+--REGEXPECT--
+01. Create E1 with an attribute P that has the sub-attributes unitCode, observedAt, S1, S2, S3, R1 and L1
+========================================================================================================
+HTTP/1.1 201 Created
+Content-Length: 0
+Date: REGEX(.*)
+Location: /ngsi-ld/v1/entities/urn:ngsi-ld:T:E1
+
+
+
+02. PATCH /entities/E1/attrs/P, deleting S1 in the concise format ("S1": "urn:ngsi-ld:null") - see 204
+======================================================================================================
+HTTP/1.1 204 No Content
+Date: REGEX(.*)
+
+
+
+03. PATCH /entities/E1/attrs/P, deleting S2 in the normalized format, with type - see 204
+=========================================================================================
+HTTP/1.1 204 No Content
+Date: REGEX(.*)
+
+
+
+04. PATCH /entities/E1/attrs/P, updating the value and deleting S3 (without type) and R1 (a Relationship) - see 204
+===================================================================================================================
+HTTP/1.1 204 No Content
+Date: REGEX(.*)
+
+
+
+05. PATCH /entities/E1/attrs/P, deleting L1 (a LanguageProperty, {"@none": "urn:ngsi-ld:null"}) and unitCode - see 204
+======================================================================================================================
+HTTP/1.1 204 No Content
+Date: REGEX(.*)
+
+
+
+06. PATCH /entities/E1/attrs/P, deleting S9, that doesn't exist - see 204
+=========================================================================
+HTTP/1.1 204 No Content
+Date: REGEX(.*)
+
+
+
+07. GET E1 - see P with value 8 and observedAt, and no other sub-attributes
+===========================================================================
+HTTP/1.1 200 OK
+Content-Length: 110
+Content-Type: application/json
+Date: REGEX(.*)
+Link: <https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context-v1.9.jsonld>; rel="http://www.w3.org/ns/json-ld#context"; type="application/ld+json"
+
+{
+    "P": {
+        "observedAt": "2026-12-06T10:00:00.000Z",
+        "type": "Property",
+        "value": 8
+    },
+    "id": "urn:ngsi-ld:T:E1",
+    "type": "T"
+}
+
+
+08. See E1 in the database - P's md holds only observedAt, and mdNames is [ "observedAt" ]
+==========================================================================================
+MongoDB shell version REGEX(.*)
+connecting to: REGEX(.*)
+MongoDB server version: REGEX(.*)
+{
+	"_id" : {
+		"id" : "urn:ngsi-ld:T:E1",
+		"type" : "https://uri.etsi.org/ngsi-ld/default-context/T",
+		"servicePath" : "/"
+	},
+	"attrNames" : [
+		"https://uri.etsi.org/ngsi-ld/default-context/P"
+	],
+	"attrs" : {
+		"https://uri=etsi=org/ngsi-ld/default-context/P" : {
+			"type" : "Property",
+			"creDate" : REGEX(.*),
+			"modDate" : REGEX(.*),
+			"value" : 8,
+			"mdNames" : [
+				"observedAt"
+			],
+			"md" : {
+				"observedAt" : {
+					"value" : 1796551200
+				}
+			}
+		}
+	},
+	"creDate" : REGEX(.*),
+	"modDate" : REGEX(.*),
+	"lastCorrelator" : ""
+}
+bye
+
+
+09. PATCH /entities/E1/attrs/P, with the value of P an NGSI-LD Null - see 400 (the attribute itself can't be deleted)
+=====================================================================================================================
+HTTP/1.1 400 Bad Request
+Content-Length: 189
+Content-Type: application/json
+Date: REGEX(.*)
+
+{
+    "detail": "https://uri.etsi.org/ngsi-ld/default-context/P",
+    "title": "Partial Attribute update cannot delete the attribute itself",
+    "type": "https://uri.etsi.org/ngsi-ld/errors/BadRequestData"
+}
+
+
+10. PATCH /entities/E1/attrs/P, with type and the value of P an NGSI-LD Null - see 400
+======================================================================================
+HTTP/1.1 400 Bad Request
+Content-Length: 189
+Content-Type: application/json
+Date: REGEX(.*)
+
+{
+    "detail": "https://uri.etsi.org/ngsi-ld/default-context/P",
+    "title": "Partial Attribute update cannot delete the attribute itself",
+    "type": "https://uri.etsi.org/ngsi-ld/errors/BadRequestData"
+}
+
+
+11. GET E1 - see no change
+==========================
+HTTP/1.1 200 OK
+Content-Length: 110
+Content-Type: application/json
+Date: REGEX(.*)
+Link: <https://uri.etsi.org/ngsi-ld/v1/ngsi-ld-core-context-v1.9.jsonld>; rel="http://www.w3.org/ns/json-ld#context"; type="application/ld+json"
+
+{
+    "P": {
+        "observedAt": "2026-12-06T10:00:00.000Z",
+        "type": "Property",
+        "value": 8
+    },
+    "id": "urn:ngsi-ld:T:E1",
+    "type": "T"
+}
+
+
+--TEARDOWN--
+brokerStop CB
+dbDrop CB
