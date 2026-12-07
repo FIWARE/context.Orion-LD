@@ -124,6 +124,7 @@ extern "C"
 #include "orionld/subCache/subCachesInit.h"                // subCachesInit
 #include "orionld/regCache/regCacheCreate.h"                  // regCacheCreate
 #include "orionld/regCache/regCacheRelease.h"                 // regCacheRelease
+#include "orionld/subCache/subCacheRelease.h"                 // subCacheRelease
 #include "orionld/pernot/pernotSubCacheInit.h"                // pernotSubCacheInit
 #include "orionld/pernot/pernotLoop.h"                        // pernotLoopStart
 #include "orionld/pernot/pernotRelease.h"                     // pernotRelease
@@ -679,12 +680,18 @@ void exitFunc(void)
     if (tenantP->regCache != NULL)
       regCacheRelease(tenantP->regCache);
 
+    if (tenantP->subCache != NULL)
+      subCacheRelease(tenantP->subCache);
+
     free(tenantP);
     tenantP = next;
   }
 
   if (tenant0.regCache != NULL)
       regCacheRelease(tenant0.regCache);
+
+  if (tenant0.subCache != NULL)
+    subCacheRelease(tenant0.subCache);
 
   // Disconnect from all MQTT brokers and free the connections
   mqttRelease();

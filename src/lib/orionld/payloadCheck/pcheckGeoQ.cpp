@@ -49,75 +49,66 @@ extern "C"
 
 // ----------------------------------------------------------------------------
 //
-// pcheckGeoQ -
+// geoInfoFill - check the geoQ and fill in geoInfoP
 //
-OrionldGeoInfo* pcheckGeoQ(KAlloc* kallocP, KjNode* geoqNodeP, bool isSubscription)
+static bool geoInfoFill(OrionldGeoInfo* geoInfoP, KAlloc* kallocP, KjNode* geoqNodeP, bool isSubscription)
 {
   KjNode*          geometryP    = NULL;
   KjNode*          coordinatesP = NULL;
   KjNode*          georelP      = NULL;
   KjNode*          geopropertyP = NULL;
-  OrionldGeoInfo*  geoInfoP     = (OrionldGeoInfo*) ((kallocP != NULL)? kaAlloc(kallocP, sizeof(OrionldGeoInfo)) : malloc(sizeof(OrionldGeoInfo)));
-
-  if (geoInfoP == NULL)
-  {
-    orionldError(OrionldInternalError, "Out of memory", "allocating OrionldGeoInfo", 500);
-    return NULL;
-  }
-
-  memset(geoInfoP, 0, sizeof(OrionldGeoInfo));
 
   for (KjNode* itemP = geoqNodeP->value.firstChildP; itemP != NULL; itemP = itemP->next)
   {
     if (strcmp(itemP->name, "geometry") == 0)
     {
-      DUPLICATE_CHECK_R(geometryP, "geometry", itemP, NULL);
-      STRING_CHECK_R(geometryP, "the 'geometry' field of a GeoJSON object must be a JSON String", NULL);
+      DUPLICATE_CHECK_R(geometryP, "geometry", itemP, false);
+      STRING_CHECK_R(geometryP, "the 'geometry' field of a GeoJSON object must be a JSON String", false);
     }
     else if (strcmp(itemP->name, "coordinates") == 0)
     {
-      DUPLICATE_CHECK_R(coordinatesP, "coordinates", itemP, NULL);
-      PCHECK_STRING_OR_ARRAY_R(coordinatesP, 0, "Invalid Data Type", "the 'coordinates' field of a GeoJSON object must be a JSON Array (or String)", 400, NULL);
+      DUPLICATE_CHECK_R(coordinatesP, "coordinates", itemP, false);
+      PCHECK_STRING_OR_ARRAY_R(coordinatesP, 0, "Invalid Data Type", "the 'coordinates' field of a GeoJSON object must be a JSON Array (or String)", 400, false);
     }
     else if (strcmp(itemP->name, "georel") == 0)
     {
-      DUPLICATE_CHECK_R(georelP, "georel", itemP, NULL);
-      STRING_CHECK_R(georelP, "the 'georel' field of a GeoJSON object must be a JSON String", NULL);
+      DUPLICATE_CHECK_R(georelP, "georel", itemP, false);
+      STRING_CHECK_R(georelP, "the 'georel' field of a GeoJSON object must be a JSON String", false);
     }
     else if (strcmp(itemP->name, "geoproperty") == 0)
     {
-      DUPLICATE_CHECK_R(geopropertyP, "geoproperty", itemP, NULL);
-      STRING_CHECK_R(geopropertyP, "the 'geoproperty' field of a GeoJSON object must be a JSON String", NULL);
+      DUPLICATE_CHECK_R(geopropertyP, "geoproperty", itemP, false);
+      STRING_CHECK_R(geopropertyP, "the 'geoproperty' field of a GeoJSON object must be a JSON String", false);
     }
     else
     {
       orionldError(OrionldBadRequestData, "Invalid Payload Data - invalid field in geoQ", itemP->name, 400);
-      return NULL;
+      return false;
     }
   }
 
   if (geometryP == NULL)
   {
     orionldError(OrionldBadRequestData, "Invalid Payload Data", "mandatory geoQ field 'geometry' is missing", 400);
-    return NULL;
+    return false;
   }
 
   if (coordinatesP == NULL)
   {
     orionldError(OrionldBadRequestData, "Invalid Payload Data", "mandatory geoQ field 'coordinates' is missing", 400);
-    return NULL;
+    return false;
   }
 
   if (georelP == NULL)
   {
     orionldError(OrionldBadRequestData, "Invalid Payload Data", "mandatory geoQ field 'georel' is missing", 400);
-    return NULL;
+    return false;
   }
 
   if (pCheckGeometry(geometryP->value.s, &geoInfoP->geometry, isSubscription) == false)
   {
     // orionldError(OrionldBadRequestData, "Invalid Payload Data", detail, 400);
-    return NULL;
+    return false;
   }
 
   if (coordinatesP->type == KjString)
@@ -126,7 +117,7 @@ OrionldGeoInfo* pcheckGeoQ(KAlloc* kallocP, KjNode* geoqNodeP, bool isSubscripti
     if (geoInfoP->coordinates == NULL)
     {
       orionldError(OrionldBadRequestData, "Invalid GeoJSON", "'coordinates' as string is not a valid JSON Array", 400);
-      return NULL;
+      return false;
     }
   }
   else
@@ -138,11 +129,11 @@ OrionldGeoInfo* pcheckGeoQ(KAlloc* kallocP, KjNode* geoqNodeP, bool isSubscripti
     // Not overwriting - putting the call to orionldError back once I have error stacking
     // orionldError(OrionldBadRequestData, "Invalid Payload Data", "invalid coordinates", 400);
     //
-    return NULL;
+    return false;
   }
 
   if (pCheckGeorel(georelP, geoInfoP) == false)
-    return NULL;  // pCheckGeorel calls orionldError
+    return false;  // pCheckGeorel calls orionldError
 
   //
   // If geoproperty has been given, the name must be expanded
@@ -170,6 +161,37 @@ OrionldGeoInfo* pcheckGeoQ(KAlloc* kallocP, KjNode* geoqNodeP, bool isSubscripti
       else
         geoInfoP->geoProperty = strdup(pName);
     }
+  }
+
+  return true;
+}
+
+
+
+// ----------------------------------------------------------------------------
+//
+// pcheckGeoQ -
+//
+// With kallocP == NULL (the subscription cache) the OrionldGeoInfo is malloc'd, so it's freed here on error
+//
+OrionldGeoInfo* pcheckGeoQ(KAlloc* kallocP, KjNode* geoqNodeP, bool isSubscription)
+{
+  OrionldGeoInfo* geoInfoP = (OrionldGeoInfo*) ((kallocP != NULL)? kaAlloc(kallocP, sizeof(OrionldGeoInfo)) : malloc(sizeof(OrionldGeoInfo)));
+
+  if (geoInfoP == NULL)
+  {
+    orionldError(OrionldInternalError, "Out of memory", "allocating OrionldGeoInfo", 500);
+    return NULL;
+  }
+
+  memset(geoInfoP, 0, sizeof(OrionldGeoInfo));
+
+  if (geoInfoFill(geoInfoP, kallocP, geoqNodeP, isSubscription) == false)
+  {
+    if (kallocP == NULL)
+      free(geoInfoP);
+
+    return NULL;
   }
 
   return geoInfoP;
