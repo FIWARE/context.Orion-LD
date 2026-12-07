@@ -177,6 +177,16 @@ void ddsEntityAttributeUpsert(const char* entityId, const char* entityType, cons
       orionldPutAttribute();
     }
   }
+
+  //
+  // 04. Cleanup (same as ddsNotification.cpp) - TRoE + alterations of the request, and the release of the
+  //     thread's mongoc connection and request arena. Without it, every DDS service discovered kept a
+  //     client of the mongoc pool forever, and leaked the arena chunks
+  //
+  void* con_cls = NULL;
+  extern void requestCompleted(void* cls, MHD_Connection* connection, void** con_cls, MHD_RequestTerminationCode toe);
+
+  requestCompleted(NULL, NULL, &con_cls, MHD_REQUEST_TERMINATED_COMPLETED_OK);
 }
 
 

@@ -55,7 +55,7 @@ struct HttpInfo
 #ifdef ORIONLD
   MimeType                            mimeType;
   MqttInfo                            mqtt;
-  std::vector<KeyValue*>              notifierInfo;
+  std::vector<KeyValue>               notifierInfo;  // By value - an HttpInfo (and its Subscription) is copied around
 #endif
   HttpInfo();
   explicit HttpInfo(const std::string& _url);

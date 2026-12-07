@@ -370,8 +370,8 @@ KjNode* kjTreeFromSubscription(ngsiv2::Subscription* subscriptionP, SubCacheItem
     for (unsigned int ix = 0; ix < subscriptionP->notification.httpInfo.notifierInfo.size(); ix++)
     {
       KjNode* kvObject = kjObject(orionldState.kjsonP, NULL);
-      KjNode* keyP     = kjString(orionldState.kjsonP, "key",   subscriptionP->notification.httpInfo.notifierInfo[ix]->key);
-      KjNode* valueP   = kjString(orionldState.kjsonP, "value", subscriptionP->notification.httpInfo.notifierInfo[ix]->value);
+      KjNode* keyP     = kjString(orionldState.kjsonP, "key",   subscriptionP->notification.httpInfo.notifierInfo[ix].key);
+      KjNode* valueP   = kjString(orionldState.kjsonP, "value", subscriptionP->notification.httpInfo.notifierInfo[ix].value);
 
       kjChildAdd(kvObject, keyP);
       kjChildAdd(kvObject, valueP);

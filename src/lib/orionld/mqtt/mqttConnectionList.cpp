@@ -22,7 +22,7 @@
 *
 * Author: Ken Zangelin
 */
-#include <semaphore.h>                                         // sem_t
+#include <pthread.h>                                           // pthread_mutex_t
 
 #include "orionld/types/MqttConnection.h"                      // MqttConnection
 
@@ -32,8 +32,8 @@
 //
 // MQTT Connection List Variable
 //
-MqttConnection* mqttConnectionList            = NULL;
+MqttConnection** mqttConnectionList            = NULL;
 int             mqttConnectionListSize        = 0;
 int             mqttConnectionListIx          = 0;
 bool            mqttConnectionListInitialized = false;
-sem_t           mqttConnectionListSem;
+pthread_mutex_t mqttConnectionListMutex       = PTHREAD_MUTEX_INITIALIZER;  // list, refcounts and inUse

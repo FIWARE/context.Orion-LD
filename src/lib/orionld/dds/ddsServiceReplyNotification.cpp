@@ -129,7 +129,13 @@ void ddsServiceReplyNotification
   //
   if (dsiP->syncMode == true)
   {
-    KjNode*     replyTreeSync    = kjParse(&dsiP->kjson, (char*) json);
+    //
+    // kjParse parses in place - the tree points into the text it parses. 'json' belongs to the DDS Enabler
+    // and is freed when this callback returns, while the request thread reads the tree afterwards.
+    // So, the text is copied into the instance's kalloc first, and the copy is parsed
+    //
+    char*       jsonCopy         = kaStrdup(&dsiP->kalloc, json);
+    KjNode*     replyTreeSync    = (jsonCopy != NULL)? kjParse(&dsiP->kjson, jsonCopy) : NULL;
     const char* participantId    = NULL;
     const char* ddsDataType      = NULL;
     const char* instanceHandleId = NULL;

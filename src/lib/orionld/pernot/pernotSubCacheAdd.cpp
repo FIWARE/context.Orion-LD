@@ -346,5 +346,5 @@ PernotSubscription* pernotSubCacheAdd
   KjNode* langP = kjLookup(pSubP->kjSubP, "lang");
   pSubP->lang = (langP != NULL)? langP->value.s : NULL;
 
-  return NULL;
+  return pSubP;
 }

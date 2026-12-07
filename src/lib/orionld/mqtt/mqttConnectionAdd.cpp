@@ -35,6 +35,7 @@ extern "C"
 #include "orionld/common/traceLevels.h"                        // KTrace levels
 #include "orionld/mqtt/mqttConnect.h"                          // mqttConnect
 #include "orionld/mqtt/mqttConnectionList.h"                   // Mqtt Connection List
+#include "orionld/mqtt/mqttConnectionDestroy.h"                  // mqttConnectionDestroy
 #include "orionld/mqtt/mqttConnectionAdd.h"                    // Own interface
 
 
@@ -42,6 +43,8 @@ extern "C"
 // -----------------------------------------------------------------------------
 //
 // mqttConnectionAdd -
+//
+// Called with mqttConnectionListMutex taken
 //
 MqttConnection* mqttConnectionAdd
 (
@@ -53,34 +56,46 @@ MqttConnection* mqttConnectionAdd
   const char*    version
 )
 {
-  MqttConnection* mqP = NULL;
-
   // Any empty slots?
-  bool reuse = false;
+  int slot = -1;
   for (int ix = 0; ix < mqttConnectionListIx; ix++)
   {
-    if (mqttConnectionList[ix].host == NULL)
+    if (mqttConnectionList[ix] == NULL)
     {
-      mqP = &mqttConnectionList[ix];
-      reuse = true;
+      slot = ix;
       break;
     }
   }
 
-  if (mqP == NULL)
+  if (slot == -1)
   {
     if (mqttConnectionListIx >= mqttConnectionListSize)
     {
+      MqttConnection** newList = (MqttConnection**) realloc(mqttConnectionList, sizeof(MqttConnection*) * (mqttConnectionListSize + 20));
+
+      if (newList == NULL)
+      {
+        KT_E("Internal Error (out of memory growing the MQTT connection list)");
+        return NULL;
+      }
+
+      bzero(&newList[mqttConnectionListSize], sizeof(MqttConnection*) * 20);
+      mqttConnectionList      = newList;
       mqttConnectionListSize += 20;
-      mqttConnectionList      = (MqttConnection*) realloc(mqttConnectionList, sizeof(MqttConnection) * mqttConnectionListSize);
     }
 
-    mqP = &mqttConnectionList[mqttConnectionListIx];
+    slot = mqttConnectionListIx;
   }
+
+  //
+  // Each connection is a block of its own - the list may be realloc'd while
+  // another thread is using a connection (see mqttConnectionGet)
+  //
+  MqttConnection* mqP = (MqttConnection*) calloc(1, sizeof(MqttConnection));
 
   if (mqP == NULL)
   {
-    KT_E("Internal Error (no MQTT connection available)");
+    KT_E("Internal Error (out of memory allocating an MQTT connection)");
     return NULL;
   }
 
@@ -94,16 +109,14 @@ MqttConnection* mqttConnectionAdd
   if (mqttConnect(mqP, mqtts, username, password, host, port, version) == false)
   {
     KT_E("Internal Error (mqttConnect failed)");
-    free(mqP->host);
-    free(mqP->username);
-    free(mqP->password);
-    free(mqP->version);
-    bzero(mqP, sizeof(MqttConnection));
+    mqttConnectionDestroy(mqP);
     return NULL;
   }
 
+  mqttConnectionList[slot] = mqP;
+
   KT_T(KtMqtt, "Added an MQTT connection for %s:%d (user: '%s', pwd: '%s', ver: '%s')", mqP->host, mqP->port, mqP->username, mqP->password, mqP->version);
-  if (!reuse)
+  if (slot == mqttConnectionListIx)
     ++mqttConnectionListIx;
   KT_T(KtMqtt, "mqttConnectionListIx is now %d", mqttConnectionListIx);
 

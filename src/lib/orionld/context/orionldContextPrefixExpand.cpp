@@ -25,11 +25,13 @@
 extern "C"
 {
 #include "kalloc/kaAlloc.h"                                      // kaAlloc
+#include "kalloc/kaStrdup.h"                                     // kaStrdup
 }
 
 #include "orionld/types/OrionldContext.h"                        // OrionldContext
 #include "orionld/common/orionldState.h"                         // orionldState
 #include "orionld/common/SCOMPARE.h"                             // SCOMPAREx
+#include "orionld/context/orionldCoreContext.h"                  // orionldCoreContextP
 #include "orionld/context/orionldContextItemExpand.h"            // orionldContextItemExpand
 #include "orionld/context/orionldContextPrefixExpand.h"          // Own interface
 
@@ -39,12 +41,21 @@ extern "C"
 //
 // prefixCacheLookup -
 //
-static const char* prefixCacheLookup(const char* str)
+static const char* prefixCacheLookup(OrionldContext* contextP, const char* str)
 {
   for (int ix = 0; ix < orionldState.prefixCache.items; ix++)
   {
-    if (strcmp(orionldState.prefixCache.cache[ix].prefix, str) == 0)
-      return orionldState.prefixCache.cache[ix].expanded;
+    OrionldPrefixCacheItem* itemP = &orionldState.prefixCache.cache[ix];
+
+    if ((itemP->contextP == contextP) && (strcmp(itemP->prefix, str) == 0))
+    {
+      // The 'expansions' statistics count what the lookup would have counted
+      orionldCoreContextP->expansions += itemP->coreDelta;
+      if (contextP != orionldCoreContextP)
+        contextP->expansions += itemP->contextDelta;
+
+      return itemP->expanded;
+    }
   }
 
   return NULL;
@@ -58,13 +69,17 @@ static const char* prefixCacheLookup(const char* str)
 //
 // If the cache is full, then we reuse the oldest
 //
-static void prefixCacheInsert(const char* prefix, const char* expansion)
+static void prefixCacheInsert(OrionldContext* contextP, const char* prefix, const char* expansion, int coreDelta, int contextDelta)
 {
   int                     index = orionldState.prefixCache.index % ORIONLD_PREFIX_CACHE_SIZE;
   OrionldPrefixCacheItem* itemP = &orionldState.prefixCache.cache[index];
 
-  itemP->prefix   = (char*) prefix;
+  // A copy - 'prefix' points into the caller's string (often a stack buffer), and the caller puts the ':' back
+  itemP->prefix   = kaStrdup(&orionldState.kalloc, prefix);
   itemP->expanded = (char*) expansion;
+  itemP->contextP     = contextP;
+  itemP->coreDelta    = coreDelta;
+  itemP->contextDelta = contextDelta;
 
   ++orionldState.prefixCache.index;
 
@@ -117,23 +132,44 @@ char* orionldContextPrefixExpand(OrionldContext* contextP, const char* str, char
   rest    = &colonP[1];
 
   // Is the prefix in the cache?
-  prefixExpansion = (char*) prefixCacheLookup(str);
+  if (contextP == NULL)
+    contextP = orionldCoreContextP;  // As orionldContextItemExpand does
 
-  // If not, look it up in the context and add it to the cache
+  //
+  // No caching while the core context itself is being loaded (orionldCoreContextP not yet set) -
+  // the 'expansions' statistics of the cache need the core context
+  //
+  if ((contextP == NULL) || (orionldCoreContextP == NULL))
+    prefixExpansion = (char*) orionldContextItemExpand(contextP, prefix, false, NULL);
+  else
+  {
+    prefixExpansion = (char*) prefixCacheLookup(contextP, str);
+
+    // If not, look it up in the context and add it to the cache
+    if (prefixExpansion == NULL)
+    {
+      int coreBefore    = orionldCoreContextP->expansions;
+      int contextBefore = contextP->expansions;
+
+      prefixExpansion = (char*) orionldContextItemExpand(contextP, prefix, false, NULL);
+      if (prefixExpansion != NULL)
+      {
+        int coreDelta    = orionldCoreContextP->expansions - coreBefore;
+        int contextDelta = (contextP != orionldCoreContextP)? contextP->expansions - contextBefore : 0;
+
+        prefixCacheInsert(contextP, prefix, prefixExpansion, coreDelta, contextDelta);
+      }
+    }
+  }
+
   if (prefixExpansion == NULL)
   {
-    prefixExpansion = (char*) orionldContextItemExpand(contextP, prefix, false, NULL);
-    if (prefixExpansion != NULL)
-      prefixCacheInsert(prefix, prefixExpansion);
-    else
-    {
-      //
-      // Prefix not found anywhere
-      // Fix the broken 'str' (the colon has been nulled out) and return it
-      //
-      *colonP = ':';
-      return (char*) str;
-    }
+    //
+    // Prefix not found anywhere
+    // Fix the broken 'str' (the colon has been nulled out) and return it
+    //
+    *colonP = ':';
+    return (char*) str;
   }
 
   // Compose the new string

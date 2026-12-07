@@ -88,12 +88,7 @@ void wsClose(WsConnection* wsP)
     if (subCacheItemRemove(orionldState.tenantP->subCache, wsP->subscriptionId) == false)
       KT_W("WS close: subscription '%s' not found in cache", wsP->subscriptionId);
 
-    // Release mongoc connection back to the pool
-    if (orionldState.mongoc.subscriptionsP != NULL)
-    {
-      mongoc_collection_destroy(orionldState.mongoc.subscriptionsP);
-      orionldState.mongoc.subscriptionsP = NULL;
-    }
+    // Release mongoc connection (and its collections) back to the pool
     mongocConnectionRelease();
   }
 

@@ -25,7 +25,7 @@
 *
 * Author: Ken Zangelin
 */
-#include <semaphore.h>                                         // sem_t
+#include <pthread.h>                                           // pthread_mutex_t
 
 #include "orionld/types/MqttConnection.h"                      // MqttConnection
 
@@ -35,10 +35,10 @@
 //
 // MQTT Connection List Variable
 //
-extern MqttConnection* mqttConnectionList;
+extern MqttConnection** mqttConnectionList;   // A NULL slot is free
 extern int             mqttConnectionListSize;
 extern int             mqttConnectionListIx;
 extern bool            mqttConnectionListInitialized;
-extern sem_t           mqttConnectionListSem;
+extern pthread_mutex_t mqttConnectionListMutex;
 
 #endif  // SRC_LIB_ORIONLD_MQTT_MQTTCONNECTIONLIST_H_

@@ -43,16 +43,8 @@ typedef struct KeyValue
 
 // -----------------------------------------------------------------------------
 //
-// keyValueLookup -
-//
-extern KeyValue* keyValueLookup(const std::vector<KeyValue*>& array, const char* keyName);
-
-
-
-// -----------------------------------------------------------------------------
-//
 // keyValueAdd -
 //
-extern KeyValue* keyValueAdd(std::vector<KeyValue*>* array, const char* key, const char* value);
+extern void keyValueAdd(std::vector<KeyValue>* array, const char* key, const char* value);
 
 #endif  // SRC_LIB_ORIONLD_TYPES_KEYVALUE_H_

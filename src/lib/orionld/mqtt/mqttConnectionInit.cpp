@@ -39,7 +39,7 @@ void mqttConnectionInit(void)
   if (mqttConnectionListInitialized == true)
     return;
 
-  mqttConnectionList            = (MqttConnection*) calloc(sizeof(MqttConnection), 100);
+  mqttConnectionList            = (MqttConnection**) calloc(sizeof(MqttConnection*), 100);
   mqttConnectionListSize        = 100;
   mqttConnectionListIx          = 0;
   mqttConnectionListInitialized = true;

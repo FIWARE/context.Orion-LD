@@ -22,8 +22,7 @@
 *
 * Author: Ken Zangelin
 */
-#include <string.h>                                     // strcmp
-#include <stdlib.h>                                     // malloc
+#include <string.h>                                     // strncpy, bzero
 #include <vector>                                       // std::vector
 
 #include "orionld/types/KeyValue.h"                     // KeyValue
@@ -32,38 +31,15 @@
 
 // -----------------------------------------------------------------------------
 //
-// keyValueLookup -
-//
-KeyValue* keyValueLookup(const std::vector<KeyValue*>& array, const char* keyName)
-{
-  for (int ix = 0; ix < (int) array.size(); ix++)
-  {
-    KeyValue* kvP = array[ix];
-
-    if (strcmp(keyName, kvP->key) == 0)
-      return kvP;
-  }
-
-  return NULL;
-}
-
-
-
-// -----------------------------------------------------------------------------
-//
 // keyValueAdd -
 //
-KeyValue* keyValueAdd(std::vector<KeyValue*>* array, const char* key, const char* value)
+void keyValueAdd(std::vector<KeyValue>* array, const char* key, const char* value)
 {
-  KeyValue* kvP = (KeyValue*) malloc(sizeof(KeyValue));
+  KeyValue kv;
 
-  if (kvP != NULL)
-  {
-    strncpy(kvP->key,   key,   sizeof(kvP->key) - 1);
-    strncpy(kvP->value, value, sizeof(kvP->value) - 1);
+  bzero(&kv, sizeof(kv));  // Too long strings are cut - and still zero-terminated
+  strncpy(kv.key,   key,   sizeof(kv.key) - 1);
+  strncpy(kv.value, value, sizeof(kv.value) - 1);
 
-    array->push_back(kvP);
-  }
-
-  return kvP;
+  array->push_back(kv);
 }

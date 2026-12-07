@@ -68,7 +68,7 @@ void pernotSubCacheFlushToDb(void)
 {
   for (PernotSubscription* subP = pernotSubCache.head; subP != NULL; subP = subP->next)
   {
-    if (subP->dirty == false)
+    if ((subP->dirty == false) || (subP->state == SubDeleted))
       continue;
 
     KT_T(KtPernotFlush, "%s: flushing to db (noMatch=%d, notificationAttempts=%d)", subP->subscriptionId, subP->noMatch, subP->notificationAttempts);
@@ -121,6 +121,9 @@ static void* pernotLoop(void* vP)
     for (PernotSubscription* subP = pernotSubCache.head; subP != NULL; subP = subP->next)
     {
       now = currentTime();
+
+      if (subP->state == SubDeleted)
+        continue;
 
       if (subP->state == SubPaused)
       {

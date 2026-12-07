@@ -13,6 +13,11 @@
   #XXXX - Attribute payload checks: POST and PATCH /entities/{entityId}/attrs and batch update require the value of an attribute (value, object, languageMap, vocab or json) also when the attribute exists; batch upsert with ?options=update gives a 207 error instead of a 500. 'urn:ngsi-ld:null' as an attribute value is a 400 except in merge-patch, and always as a datasetId. An empty attribute or sub-attribute object is a 400. PATCH /entities/{entityId}/attrs/{attrId} with a datasetId gives 501. In non-experimental mode, PATCH /entities/{entityId}/attrs reports invalid attributes as notUpdated in a 207 instead of a 400
   #XXXX - PATCH /entities/{entityId}/attrs/{attrId} (Partial Attribute update) supports NGSI-LD Null, in default and experimental mode: a sub-attribute set to 'urn:ngsi-ld:null', in the concise format or as the value/object/languageMap of a normalized sub-attribute, is deleted. It used to be a 400. An NGSI-LD Null as the value of the attribute itself is a 400, as this operation can't delete the attribute (TS 104 175, clause 10.2.5)
   #XXXX - A subscription whose 'q' holds an OR ('|') logged an error ('invalid NGSIv2 mq') every time the subscription cache was loaded from the database (e.g. at startup), and its NGSIv2 'mq' filter was left empty instead of never-matching. The never-matching 'mq' that is stored for such a subscription ('P.P;!P.P') is now recognized
+  #XXXX - MQTT notifications: the list of MQTT broker connections had no lock. Deleting the last subscription to an MQTT broker while a notification to that broker was in flight freed the MQTT client under the notification (crash). A connection now lives until no subscription uses it AND no notification is in flight. Two simultaneous notifications to a not-yet-connected MQTT broker no longer both connect, and growing the connection list no longer moves connections in use. The disconnect at subscription delete and at broker exit was given a wrong client handle, so an MQTTS (TLS) session was never shut down (~600 KB leaked per connection). A failed connect leaked the MQTT client
+  #XXXX - Memory leaks: 2 KB per request that sends an outgoing HTTP request (e.g. an @context download) since 1.13.0; the subscription cache of every tenant (at exit, and a duplicate created at startup); the parsed 'q' of every non-periodic subscription created with POST /subscriptions; a subscription 'geoQ' that the subscription cache can't compile; the 'notifierInfo' of every subscription created in non-experimental mode (with a double free waiting in the legacy GET /subscriptions). A notifierInfo key or value of 63+ characters is no longer left without a terminating zero
+  #XXXX - q-filter: a q-term with a prefixed attribute name (prefix:name) read from a dead stack buffer when the next term was expanded (the per-request prefix cache stored a pointer to the caller's buffer, and never got a hit)
+  #XXXX - DELETE /subscriptions/{subscriptionId} of a periodic notification subscription (timeInterval) removed it from the database only: it kept sending notifications, and GET /subscriptions/{subscriptionId} still returned it, until the broker restarted
+  #XXXX - HA ('-ha mongo'): every replicated event leaked the mongo collection handles it used
 
 ## New Features
 N/A
@@ -21,7 +26,10 @@ N/A
 N/A
 
 ## DDS
-N/A
+  #XXXX - An action's result/terminal-status teardown (temp subscription + action instance delete) used the request memory after it had been released: memory corruption, possibly a crash, at the end of every action goal
+  #XXXX - A discovered DDS service (ddsEntityAttributeUpsert) never ended its request: the mongo connection was not returned to the pool (pool exhaustion after enough discoveries) and ~8 MB of request memory leaked each time
+  #XXXX - The teardown of every finished action goal took a mongo connection from the pool and never gave it back (pool exhaustion after ~100 goals)
+  #XXXX - ddsSync service replies were parsed in place in the DDS Enabler's buffer, which is freed when the callback returns; the request thread read freed memory when it used the reply
 
 ## Library version updates
 N/A

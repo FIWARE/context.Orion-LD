@@ -55,8 +55,11 @@
 //
 typedef struct OrionldPrefixCacheItem
 {
+  void* contextP;     // The same prefix may expand differently in another @context of the same request
   char* prefix;
   char* expanded;
+  int   coreDelta;    // What the lookup added to the core context's 'expansions' counter - added again on a hit
+  int   contextDelta; // Same, for contextP's counter (0 if contextP is the core context)
 } OrionldPrefixCacheItem;
 
 

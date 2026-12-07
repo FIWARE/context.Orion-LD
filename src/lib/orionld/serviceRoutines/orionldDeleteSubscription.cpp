@@ -39,6 +39,7 @@ extern "C"
 #include "orionld/mongoc/mongocSubscriptionDelete.h"             // mongocSubscriptionDelete
 #include "orionld/types/SubCacheItem.h"                          // SubCacheItem
 #include "orionld/subCache/subCacheItemLookup.h"                 // subCacheItemLookup (the new sub cache)
+#include "orionld/pernot/pernotSubCacheLookup.h"                     // pernotSubCacheLookup
 #include "orionld/subCache/subCacheItemRemove.h"                 // subCacheItemRemove (the new sub cache)
 #include "orionld/legacyDriver/legacyDeleteSubscription.h"       // legacyDeleteSubscription
 #include "orionld/regCache/regCacheItemLookup.h"                 // regCacheItemLookup
@@ -72,6 +73,19 @@ bool orionldDeleteSubscription(void)
   // is an MQTT connection to close and which subordinate subscriptions to take
   // down with it.
   //
+  //
+  // A periodic notification subscription lives in the pernot cache - marked as deleted, so the pernot loop
+  // stops notifying (a pernotTreat thread may still be using it, so it's freed at exit)
+  //
+  PernotSubscription* pSubP = pernotSubCacheLookup(orionldState.tenantP->tenant, orionldState.wildcard[0]);
+
+  if (pSubP != NULL)
+  {
+    pSubP->state                = SubDeleted;
+    orionldState.httpStatusCode = 204;
+    return true;
+  }
+
   SubCacheItem* sciP = subCacheItemLookup(orionldState.tenantP->subCache, orionldState.wildcard[0]);
 
   if (sciP == NULL)

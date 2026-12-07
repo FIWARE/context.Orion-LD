@@ -185,8 +185,7 @@ void orionldStateInit(MHD_Connection* connection)
   orionldState.errorAttributeArraySize = sizeof(orionldState.errorAttributeArray);
   orionldState.contextP                = orionldCoreContextP;
   orionldState.distOpAttrsCompacted    = true;
-  // Note: delayedFreeVec is lazily allocated on first use (see orionldStateDelayedFreeEnqueue)
-  // and persists across requests on the same thread, so we don't (re)initialize it here.
+  // Note: delayedFreeVec is allocated on first use (see orionldStateDelayedFreeEnqueue) and freed by orionldStateRelease
 
   orionldState.uriParams.spaces        = 2;
 
@@ -309,6 +308,12 @@ void orionldStateRelease(void)
     }
   }
   orionldState.delayedFreeVecIndex = 0;
+
+  // The vector itself goes too - orionldStateInit bzero's orionldState, so it can't outlive the request
+  if (orionldState.delayedFreeVec != NULL)
+    free(orionldState.delayedFreeVec);
+  orionldState.delayedFreeVec     = NULL;
+  orionldState.delayedFreeVecSize = 0;
 
   if (orionldState.delayedFreePointer != NULL)
   {

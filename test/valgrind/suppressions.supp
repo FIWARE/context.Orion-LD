@@ -187,3 +187,16 @@
    ...
    fun:MQTTClient_connect
 }
+{
+   <openssl per-thread error state, allocated by libpq on the DDS enabler's pool threads>
+   # One ERR_STATE per thread, reused for the life of the thread - bounded by the fixed DDS thread pool.
+   # Measured 2026-12-07: zero records from HTTP connection threads (21 connections, closed and held open).
+   Memcheck:Leak
+   match-leak-kinds: definite
+   fun:malloc
+   fun:CRYPTO_malloc
+   fun:CRYPTO_zalloc
+   ...
+   fun:ERR_clear_error
+   obj:*/libpq.so*
+}

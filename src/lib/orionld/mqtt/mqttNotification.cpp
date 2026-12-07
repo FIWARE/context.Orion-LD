@@ -39,8 +39,8 @@ extern "C"
 #include "orionld/types/MqttConnection.h"                      // MqttConnection
 #include "orionld/common/orionldState.h"                       // orionldState
 #include "orionld/common/traceLevels.h"                        // KTrace levels
-#include "orionld/mqtt/mqttConnectionLookup.h"                 // mqttConnectionLookup
-#include "orionld/mqtt/mqttConnectionAdd.h"                    // mqttConnectionAdd
+#include "orionld/mqtt/mqttConnectionGet.h"                    // mqttConnectionGet
+#include "orionld/mqtt/mqttConnectionDone.h"                   // mqttConnectionDone
 #include "orionld/mqtt/mqttNotification.h"                     // Own interface
 
 
@@ -146,20 +146,12 @@ int mqttNotification
   //
   // Legacy function - try both MQTT and MQTTS when looking up the connection
   //
-  MqttConnection*           mqttP   = mqttConnectionLookup(false, host, port, username, password, mqttVersion);
-  if (mqttP == NULL)
-    mqttP = mqttConnectionLookup(true, host, port, username, password, mqttVersion);
-
+  MqttConnection*           mqttP   = mqttConnectionGet(false, username, password, host, port, mqttVersion, true);
   MQTTClient_message        mqttMsg = MQTTClient_message_initializer;
   MQTTClient_deliveryToken  mqttToken;
 
   if (mqttP == NULL)
-  {
-    KT_T(KtMqtt, "No MQTT connection found, getting one");
-    mqttP = mqttConnectionAdd(false, username, password, host, port, mqttVersion);
-    if (mqttP == NULL)
-      KT_RE(-1, "Internal Error (unable to connect to MQTT broker at %s:%d)", host, port);
-  }
+    KT_RE(-1, "Internal Error (unable to connect to MQTT broker at %s:%d)", host, port);
 
   mqttMsg.payload    = (void*) totalBuf;
   mqttMsg.payloadlen = strlen(totalBuf);
@@ -169,12 +161,17 @@ int mqttNotification
   KT_T(KtMqtt, "Sending a notification over MQTT (topic: '%s')", topic);
   int  mr = MQTTClient_publishMessage(mqttP->client, topic, &mqttMsg, &mqttToken);
   if (mr != MQTTCLIENT_SUCCESS)
+  {
+    mqttConnectionDone(mqttP);
     KT_RE(-1, "MQTT Broker error %d", mr);    // Reconnect and try again
+  }
 
   KT_T(KtMqtt, "MQTTClient_publishMessage says OK (returned MQTTCLIENT_SUCCESS)");
 
   KT_T(KtMqtt, "Waiting for completion (timeout: %d)", mqttTimeout);
   int rc = MQTTClient_waitForCompletion(mqttP->client, mqttToken, mqttTimeout);
+  mqttConnectionDone(mqttP);
+
   if (rc != MQTTCLIENT_SUCCESS)
     KT_RE(-1, "Internal Error (MQTT waitForCompletion error %d)", rc);
 

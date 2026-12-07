@@ -32,10 +32,31 @@
 
 // -----------------------------------------------------------------------------
 //
-// mongocConnectionRelease -
+// mongocConnectionRelease - destroy the collection handles of the connection and push the client back to the pool
+//
+// The collection handles belong to the client - after the push they are dangling, and the next mongocConnectionGet
+// on this thread would reuse them with another client. So they go first, every time.
+//
+// NOTE, this "construct" with NULLing the mongoc_collection_t pointers before actually calling mongoc_collection_destroy is a
+// desperate attempt to fix the issue #1499 (moved here from requestCompleted).
 //
 void mongocConnectionRelease(void)
 {
+  mongoc_collection_t* contextsP      = orionldState.mongoc.contextsP;
+  mongoc_collection_t* entitiesP      = orionldState.mongoc.entitiesP;
+  mongoc_collection_t* subscriptionsP = orionldState.mongoc.subscriptionsP;
+  mongoc_collection_t* registrationsP = orionldState.mongoc.registrationsP;
+
+  orionldState.mongoc.contextsP      = NULL;
+  orionldState.mongoc.entitiesP      = NULL;
+  orionldState.mongoc.subscriptionsP = NULL;
+  orionldState.mongoc.registrationsP = NULL;
+
+  if (contextsP      != NULL)  mongoc_collection_destroy(contextsP);
+  if (entitiesP      != NULL)  mongoc_collection_destroy(entitiesP);
+  if (subscriptionsP != NULL)  mongoc_collection_destroy(subscriptionsP);
+  if (registrationsP != NULL)  mongoc_collection_destroy(registrationsP);
+
   if (orionldState.mongoc.client != NULL)
   {
     mongoc_client_pool_push(mongocPool, orionldState.mongoc.client);

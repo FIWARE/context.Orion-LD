@@ -232,11 +232,13 @@ bool orionldGetVersion(void)
   close(fd);
 
   int mqttConnections = 0;
+  pthread_mutex_lock(&mqttConnectionListMutex);
   for (int ix = 0; ix < mqttConnectionListIx; ix++)
   {
-    if (mqttConnectionList[ix].host != NULL)
+    if (mqttConnectionList[ix] != NULL)
       ++mqttConnections;
   }
+  pthread_mutex_unlock(&mqttConnectionListMutex);
 
   if (mqttConnections > 0)
   {

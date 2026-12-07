@@ -47,6 +47,7 @@ extern "C"
 #include "orionld/payloadCheck/pCheckSubscription.h"             // pCheckSubscription
 #include "orionld/subCache/subCacheItemAdd.h"                    // subCacheItemAdd    (the new sub cache)
 #include "orionld/subCache/subCacheItemRemove.h"                 // subCacheItemRemove (the new sub cache)
+#include "orionld/q/qRelease.h"                                // qRelease
 #include "orionld/dds/ddsActionSubscription.h"                   // Own interface
 
 
@@ -184,6 +185,11 @@ char* ddsActionSubscriptionCreate
                                &sysAttrsP,
                                &timeInterval,
                                &renderFormat);
+
+  // The sub-cache item builds its own q tree - this one isn't needed
+  if (qTree != NULL)
+    qRelease(qTree);
+
   if (ok == false)
   {
     KT_W("DDS action temp subscription failed pCheckSubscription (%s: %s) - no subscription created for endpoint '%s'",

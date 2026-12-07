@@ -81,6 +81,7 @@ int mongocRegistrationsIter(RegCache* rcP, RegCacheIterFunc callback)
   if (mongoCursorP == NULL)
   {
     orionldError(OrionldInternalError, "Database Error", "mongoc_collection_find_with_opts ERROR", 500);
+    mongoc_collection_destroy(regsCollectionP);
     mongocConnectionRelease();
     mongoc_read_prefs_destroy(readPrefs);
     bson_destroy(&mongoFilter);

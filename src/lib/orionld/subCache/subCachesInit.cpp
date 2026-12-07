@@ -31,6 +31,7 @@ extern "C"
 #include "orionld/common/tenantList.h"                           // tenantList
 #include "orionld/common/traceLevels.h"                          // KTrace levels
 #include "orionld/subCache/subCacheCreate.h"                     // subCacheCreate
+#include "orionld/subCache/subCacheRelease.h"                    // subCacheRelease
 #include "orionld/subCache/subCachesInit.h"                      // Own interface
 
 
@@ -42,12 +43,19 @@ extern "C"
 void subCachesInit(void)
 {
   KT_T(KtSubCache, "Creating subCache for default tenant");
+  if (tenant0.subCache != NULL)
+    subCacheRelease(tenant0.subCache);
   tenant0.subCache = subCacheCreate(&tenant0, true);
 
 
   for (OrionldTenant* tenantP = tenantList; tenantP != NULL; tenantP = tenantP->next)
   {
     KT_T(KtSubCache, "Creating subCache for tenant '%s'", tenantP->tenant);
+
+    // orionldTenantCreate may have given the tenant a cache already - replaced, as this one scans the DB
+    if (tenantP->subCache != NULL)
+      subCacheRelease(tenantP->subCache);
+
     tenantP->subCache = subCacheCreate(tenantP, true);
   }
 }

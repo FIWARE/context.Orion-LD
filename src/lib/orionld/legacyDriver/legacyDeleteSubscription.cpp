@@ -27,6 +27,7 @@ extern "C"
 #include "ktrace/kTrace.h"                                             // KT_*
 }
 
+#include "orionld/pernot/pernotSubCacheLookup.h"                     // pernotSubCacheLookup
 #include "orionld/subCache/subCacheItemRemove.h"                        // subCacheItemRemove (the new sub cache)
 
 #include "orionld/common/orionldState.h"                               // orionldState
@@ -58,7 +59,15 @@ bool legacyDeleteSubscription(void)
     return false;
   }
 
-  if (noCache == false)
+  //
+  // A periodic notification subscription lives in the pernot cache - marked as deleted, so the pernot loop
+  // stops notifying (a pernotTreat thread may still be using it, so it's freed at exit)
+  //
+  PernotSubscription* pSubP = pernotSubCacheLookup(orionldState.tenantP->tenant, orionldState.wildcard[0]);
+
+  if (pSubP != NULL)
+    pSubP->state = SubDeleted;
+  else if (noCache == false)
   {
     //
     // Out of the cache - that is what the matching runs on, so a subscription left

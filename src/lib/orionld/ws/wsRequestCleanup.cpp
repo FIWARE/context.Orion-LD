@@ -65,22 +65,7 @@ void wsRequestCleanup(void)
     orionldState.alterations = NULL;  // Prevent MHD's requestCompleted from reprocessing freed data
   }
 
-  // 2. Release mongoc collections and connection (same pattern as rest.cpp)
-  mongoc_collection_t* contextsP      = orionldState.mongoc.contextsP;
-  mongoc_collection_t* entitiesP      = orionldState.mongoc.entitiesP;
-  mongoc_collection_t* subscriptionsP = orionldState.mongoc.subscriptionsP;
-  mongoc_collection_t* registrationsP = orionldState.mongoc.registrationsP;
-
-  orionldState.mongoc.contextsP      = NULL;
-  orionldState.mongoc.entitiesP      = NULL;
-  orionldState.mongoc.subscriptionsP = NULL;
-  orionldState.mongoc.registrationsP = NULL;
-
-  if (contextsP      != NULL)  mongoc_collection_destroy(contextsP);
-  if (entitiesP      != NULL)  mongoc_collection_destroy(entitiesP);
-  if (subscriptionsP != NULL)  mongoc_collection_destroy(subscriptionsP);
-  if (registrationsP != NULL)  mongoc_collection_destroy(registrationsP);
-
+  // 2. Release mongoc collections and connection
   mongocConnectionRelease();
 
   // 3. Free malloc'd payload buffer (if any)

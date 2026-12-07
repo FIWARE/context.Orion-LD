@@ -113,6 +113,7 @@ echo
 
 # TRoE writes are async w.r.t. the HTTP response - wait for them to land
 sleep 1
+valgrindSleep 10  # 1200 TRoE inserts run after the response - under valgrind they take a while
 
 echo "02. Count the entities in the TRoE DB"
 echo "====================================="

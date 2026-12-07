@@ -28,6 +28,7 @@ SET (SOURCES
     subCacheItemUpdate.cpp
     subCacheItemRemove.cpp
     subCacheItemRelease.cpp
+    subCacheRelease.cpp
     subCacheItemStatusSet.cpp
     subCacheItemCountersFlush.cpp
     subCachesCountersFlush.cpp

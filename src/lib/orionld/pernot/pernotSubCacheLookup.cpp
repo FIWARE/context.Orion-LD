@@ -43,6 +43,9 @@ PernotSubscription* pernotSubCacheLookup
 {
   for (PernotSubscription* pSubP = pernotSubCache.head; pSubP != NULL; pSubP = pSubP->next)
   {
+    if (pSubP->state == SubDeleted)
+      continue;
+
     if ((strcmp(pSubP->subscriptionId, subscriptionId) == 0) && (strcmp(pSubP->tenantP->tenant, tenant) == 0))
       return pSubP;
   }

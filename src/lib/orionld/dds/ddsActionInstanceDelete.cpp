@@ -33,6 +33,7 @@ extern "C"
 #include "orionld/context/orionldAttributeExpand.h"              // orionldAttributeExpand
 #include "orionld/mongoc/mongocDatasetInstanceOps.h"              // mongocDatasetInstancePull
 #include "orionld/mongoc/mongocAttributeDelete.h"                 // mongocAttributeDelete
+#include "orionld/mongoc/mongocConnectionRelease.h"              // mongocConnectionRelease
 #include "orionld/dds/ddsActionLifecycleNotify.h"                // ddsActionLifecycleNotify
 #include "orionld/dds/ddsActionInstanceDelete.h"                 // Own interface
 
@@ -72,4 +73,10 @@ void ddsActionInstanceDelete
 
   if (ok == true)
     ddsActionLifecycleNotify(entityId, entityType, attrLongName, NULL);  // direct mongo -> no TRoE payload, sub dispatch still fires
+
+  //
+  // Called on the DDS thread after the PATCH has already ended its request (requestCompleted) - nothing else gives
+  // the mongo client back to the pool
+  //
+  mongocConnectionRelease();
 }
