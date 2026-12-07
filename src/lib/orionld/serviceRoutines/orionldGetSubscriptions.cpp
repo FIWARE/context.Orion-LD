@@ -163,7 +163,7 @@ int pernotSubCacheCount(void)
 
   for (PernotSubscription* pSubP = pernotSubCache.head; pSubP != NULL; pSubP = pSubP->next)
   {
-    if (pSubP->tenantP == orionldState.tenantP)
+    if ((pSubP->tenantP == orionldState.tenantP) && (pSubP->state != SubDeleted))
       ++count;
   }
 
@@ -206,7 +206,7 @@ bool orionldGetSubscriptions(void)
     {
       for (PernotSubscription* pSubP = pernotSubCache.head; pSubP != NULL; pSubP = pSubP->next)
       {
-        if (pSubP->tenantP == orionldState.tenantP)
+        if ((pSubP->tenantP == orionldState.tenantP) && (pSubP->state != SubDeleted))
         {
           KjNode* subP = kjTreeFromPernotSubscription(pSubP, orionldState.uriParamOptions.sysAttrs, orionldState.out.contentType == MT_JSONLD);
 

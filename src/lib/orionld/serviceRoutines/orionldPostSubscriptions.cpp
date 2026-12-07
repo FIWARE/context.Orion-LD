@@ -284,7 +284,7 @@ bool orionldPostSubscriptions(void)
     //
     char* detail = NULL;
     if ((subCacheItemLookup(orionldState.tenantP->subCache, subId) != NULL) ||
-        (pernotSubCacheLookup(subId, orionldState.tenantP->tenant) != NULL) ||
+        (pernotSubCacheLookup(orionldState.tenantP->tenant, subId) != NULL) ||
         (mongocSubscriptionExists(subId, &detail)                  == true))
     {
       if (detail == NULL)
@@ -368,6 +368,10 @@ bool orionldPostSubscriptions(void)
     if (timeInterval != 0)
     {
       orionldError(OrionldBadRequestData, "Not Implemented", "Notifications in MQTT for Periodic Notification Subscription", 501);
+
+      if (qTree != NULL)
+        qRelease(qTree);
+
       return false;
     }
 
@@ -377,6 +381,10 @@ bool orionldPostSubscriptions(void)
     if (mqttParse(uri, &mqtts, &mqttUser, &mqttPassword, &mqttHost, &mqttPort, &mqttTopic, &detail) == false)
     {
       orionldError(OrionldBadRequestData, "Invalid MQTT endpoint", detail, 400);
+
+      if (qTree != NULL)
+        qRelease(qTree);
+
       return false;
     }
 
@@ -507,13 +515,17 @@ bool orionldPostSubscriptions(void)
     if (sciP != NULL)
       subCacheItemRemove(orionldState.tenantP->subCache, subscriptionId);
     else if (pSubP != NULL)
-      pernotItemRelease(pSubP);
+      pSubP->state = SubDeleted;  // Still linked in the pernot cache - can't be freed here (freed at exit); it also owns qTree
 
-    if (qTree != NULL)
+    if ((pSubP == NULL) && (qTree != NULL))
       qRelease(qTree);
 
     return false;
   }
+
+  // Only a pernot subscription keeps the q tree (pernotSubCacheAdd) - the sub-cache item builds its own
+  if ((pSubP == NULL) && (qTree != NULL))
+    qRelease(qTree);
 
   orionldState.httpStatusCode = 201;
   httpHeaderLocationAdd("/ngsi-ld/v1/subscriptions/", subIdP->value.s, orionldState.tenantP->tenant);

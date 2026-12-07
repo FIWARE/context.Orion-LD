@@ -1,0 +1,160 @@
+# Copyright 2026 FIWARE Foundation e.V.
+#
+# This file is part of Orion-LD Context Broker.
+#
+# Orion-LD Context Broker is free software: you can redistribute it and/or
+# modify it under the terms of the GNU Affero General Public License as
+# published by the Free Software Foundation, either version 3 of the
+# License, or (at your option) any later version.
+#
+# Orion-LD Context Broker is distributed in the hope that it will be useful,
+# but WITHOUT ANY WARRANTY; without even the implied warranty of
+# MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero
+# General Public License for more details.
+#
+# You should have received a copy of the GNU Affero General Public License
+# along with Orion-LD Context Broker. If not, see http://www.gnu.org/licenses/.
+#
+# For those usages not covered by this license please contact with
+# orionld at fiware dot org
+
+# VALGRIND_READY - to mark the test ready for valgrindTestSuite.sh
+
+--NAME--
+Pernot Subscription - a deleted periodic subscription stops notifying
+
+--SHELL-INIT--
+dbInit CB
+orionldStart CB -pernot -experimental
+accumulatorStart --pretty-print 127.0.0.1 ${LISTENER_PORT}
+
+--SHELL--
+
+#
+# 01. Create an entity urn:E1 of type T
+# 02. Create a periodic subscription urn:S1 on type T, timeInterval 1 second
+# 03. Sleep 2.5 seconds, then count the notifications - see at least one
+# 04. DELETE urn:S1
+# 05. GET urn:S1 - see 404
+# 06. Reset the accumulator, sleep 3 seconds, count the notifications - see 0
+#
+
+echo "01. Create an entity urn:E1 of type T"
+echo "====================================="
+payload='{
+  "id": "urn:E1",
+  "type": "T",
+  "P1": 1
+}'
+orionCurl --url /ngsi-ld/v1/entities --payload "$payload"
+echo
+echo
+
+
+echo "02. Create a periodic subscription urn:S1 on type T, timeInterval 1 second"
+echo "=========================================================================="
+payload='{
+  "id": "urn:S1",
+  "type": "Subscription",
+  "entities": [
+    {
+      "type": "T"
+    }
+  ],
+  "timeInterval": 1,
+  "notification": {
+    "endpoint": {
+      "uri": "http://127.0.0.1:'${LISTENER_PORT}'/notify"
+    }
+  }
+}'
+orionCurl --url /ngsi-ld/v1/subscriptions --payload "$payload"
+echo
+echo
+
+
+echo "03. Sleep 2.5 seconds, then count the notifications - see at least one"
+echo "======================================================================"
+sleep 2.5
+accumulatorCount
+echo
+echo
+
+
+echo "04. DELETE urn:S1"
+echo "================="
+orionCurl --url /ngsi-ld/v1/subscriptions/urn:S1 -X DELETE
+echo
+echo
+
+
+echo "05. GET urn:S1 - see 404"
+echo "========================"
+orionCurl --url /ngsi-ld/v1/subscriptions/urn:S1
+echo
+echo
+
+
+echo "06. Reset the accumulator, sleep 3 seconds, count the notifications - see 0"
+echo "==========================================================================="
+accumulatorReset
+sleep 3
+accumulatorCount
+echo
+echo
+
+
+--REGEXPECT--
+01. Create an entity urn:E1 of type T
+=====================================
+HTTP/1.1 201 Created
+Content-Length: 0
+Date: REGEX(.*)
+Location: /ngsi-ld/v1/entities/urn:E1
+
+
+
+02. Create a periodic subscription urn:S1 on type T, timeInterval 1 second
+==========================================================================
+HTTP/1.1 201 Created
+Content-Length: 0
+Date: REGEX(.*)
+Location: /ngsi-ld/v1/subscriptions/urn:S1
+
+
+
+03. Sleep 2.5 seconds, then count the notifications - see at least one
+======================================================================
+REGEX([1-9]\d*)
+
+
+04. DELETE urn:S1
+=================
+HTTP/1.1 204 No Content
+Date: REGEX(.*)
+
+
+
+05. GET urn:S1 - see 404
+========================
+HTTP/1.1 404 Not Found
+Content-Length: 114
+Content-Type: application/json
+Date: REGEX(.*)
+
+{
+    "detail": "urn:S1",
+    "title": "subscription not found",
+    "type": "https://uri.etsi.org/ngsi-ld/errors/ResourceNotFound"
+}
+
+
+06. Reset the accumulator, sleep 3 seconds, count the notifications - see 0
+===========================================================================
+0
+
+
+--TEARDOWN--
+brokerStop CB
+dbDrop CB
+accumulatorStop

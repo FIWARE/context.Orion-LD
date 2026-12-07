@@ -52,7 +52,8 @@ typedef enum PernotState
   SubActive    = 1,
   SubPaused    = 2,
   SubErroneous = 3,
-  SubExpired   = 4
+  SubExpired   = 4,
+  SubDeleted   = 5   // DELETEd - skipped by everything, freed at exit (a pernotTreat thread may still hold it)
 } PernotState;
 
 
