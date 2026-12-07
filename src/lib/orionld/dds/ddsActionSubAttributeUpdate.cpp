@@ -178,4 +178,12 @@ void ddsActionSubAttributeUpdate
   // routine's TRoE routine via the standard rest.cpp pipeline.
   void* con_cls = NULL;
   requestCompleted(NULL, NULL, &con_cls, MHD_REQUEST_TERMINATED_COMPLETED_OK);
+
+  //
+  // requestCompleted frees the arena of this thread's orionldState (kaBufferReset), but the callers go on
+  // using orionldState after this function returns - the teardown of a goal (ddsActionSubscriptionDelete,
+  // ddsActionInstanceDelete) allocates from orionldState.kalloc.
+  // A fresh orionldState for whatever comes next - not doing this was a heap use-after-free.
+  //
+  orionldStateInit(NULL);
 }
