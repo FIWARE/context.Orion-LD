@@ -34,6 +34,8 @@ extern "C"
 #include "orionld/types/MqttConnection.h"                      // MqttConnection
 #include "orionld/common/traceLevels.h"                        // KTrace levels
 #include "orionld/mqtt/mqttConnectionLookup.h"                 // mqttConnectionLookup
+#include "orionld/mqtt/mqttConnectionList.h"                     // mqttConnectionList, mqttConnectionListMutex
+#include "orionld/mqtt/mqttConnectionDestroy.h"                  // mqttConnectionDestroy
 #include "orionld/mqtt/mqttDisconnect.h"                       // Own Interface
 
 
@@ -48,22 +50,42 @@ void mqttDisconnect(bool mqtts, const char* host, unsigned short port, const cha
   // What if the connection is used by more than one subscription?
   // In such case I can't disconnect!  (just decrease by 1 and return)
   //
+  pthread_mutex_lock(&mqttConnectionListMutex);
+
   MqttConnection* mcP = mqttConnectionLookup(mqtts, host, port, username, password, version);
   if (mcP == NULL)
+  {
+    pthread_mutex_unlock(&mqttConnectionListMutex);
     return;
+  }
 
   mcP->connections -= 1;
   if (mcP->connections > 0)
+  {
+    pthread_mutex_unlock(&mqttConnectionListMutex);
     return;
+  }
 
   KT_T(KtMqtt, "Disconnection for %s/%s", mcP->host, mcP->username);
 
-  if (mcP->host     != NULL)      free(mcP->host);
-  if (mcP->username != NULL)      free(mcP->username);
-  if (mcP->password != NULL)      free(mcP->password);
-  if (mcP->version  != NULL)      free(mcP->version);
+  //
+  // Out of the list, so no new notification finds it.
+  // A notification in progress may still be using it - then the last one destroys it (mqttConnectionDone)
+  //
+  for (int ix = 0; ix < mqttConnectionListIx; ix++)
+  {
+    if (mqttConnectionList[ix] == mcP)
+    {
+      mqttConnectionList[ix] = NULL;
+      break;
+    }
+  }
 
-  MQTTClient_disconnect(&mcP->client, 10000);
-  MQTTClient_destroy(&mcP->client);
-  bzero(mcP, sizeof(MqttConnection));
+  mcP->removed = true;
+  bool destroy = (mcP->inUse == 0);
+
+  pthread_mutex_unlock(&mqttConnectionListMutex);
+
+  if (destroy)
+    mqttConnectionDestroy(mcP);
 }

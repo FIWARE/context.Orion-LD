@@ -44,8 +44,8 @@ extern "C"
 #include "orionld/common/traceLevels.h"                        // KTrace levels
 #include "orionld/notifications/notificationSuccess.h"         // notificationSuccess
 #include "orionld/notifications/notificationFailure.h"         // notificationFailure
-#include "orionld/mqtt/mqttConnectionLookup.h"                 // mqttConnectionLookup
-#include "orionld/mqtt/mqttConnectionAdd.h"                    // mqttConnectionAdd
+#include "orionld/mqtt/mqttConnectionGet.h"                    // mqttConnectionGet
+#include "orionld/mqtt/mqttConnectionDone.h"                   // mqttConnectionDone
 #include "orionld/mqtt/mqttNotify.h"                           // Own interface
 
 
@@ -172,19 +172,15 @@ int mqttNotify(SubCacheItem* cSubP, struct iovec* ioVec, int ioVecSize, double n
     return -1;
   }
 
-  MqttConnection*           mqttConnectionP   = mqttConnectionLookup(mqttP->mqtts, mqttP->host, mqttP->port, mqttP->username, mqttP->password, mqttP->version);
+  MqttConnection*           mqttConnectionP   = mqttConnectionGet(mqttP->mqtts, mqttP->username, mqttP->password, mqttP->host, mqttP->port, mqttP->version, false);
   MQTTClient_message        mqttMsg           = MQTTClient_message_initializer;
   MQTTClient_deliveryToken  mqttToken;
 
   if (mqttConnectionP == NULL)
   {
-    mqttConnectionP = mqttConnectionAdd(mqttP->mqtts, mqttP->username, mqttP->password, mqttP->host, mqttP->port, mqttP->version);
-    if (mqttConnectionP == NULL)
-    {
-      orionldError(OrionldInternalError, "MQTT Broker Problem", "unable to connect to the MQTT broker", 500);
-      notificationFailure(cSubP, "Unable to connect to the MQTT broker", notificationTime);
-      return -1;
-    }
+    orionldError(OrionldInternalError, "MQTT Broker Problem", "unable to connect to the MQTT broker", 500);
+    notificationFailure(cSubP, "Unable to connect to the MQTT broker", notificationTime);
+    return -1;
   }
 
   mqttMsg.payload    = (void*) buf;
@@ -197,6 +193,7 @@ int mqttNotify(SubCacheItem* cSubP, struct iovec* ioVec, int ioVecSize, double n
   if (mr != MQTTCLIENT_SUCCESS)
   {
     KT_E("MQTT Broker error %d", mr);
+    mqttConnectionDone(mqttConnectionP);
     // Reconnect and try again
     orionldError(OrionldInternalError, "MQTT Broker Problem", "MQTTClient_publishMessage failed", 500);
     notificationFailure(cSubP, "MQTT Broker error", notificationTime);
@@ -205,6 +202,8 @@ int mqttNotify(SubCacheItem* cSubP, struct iovec* ioVec, int ioVecSize, double n
 
   extern int  mqttTimeout;  // From mqttNotification.cpp - should be a CLI
   int rc = MQTTClient_waitForCompletion(mqttConnectionP->client, mqttToken, mqttTimeout);
+  mqttConnectionDone(mqttConnectionP);
+
   if (rc != 0)
   {
     KT_E("Internal Error (MQTT waitForCompletion error %d)", rc);

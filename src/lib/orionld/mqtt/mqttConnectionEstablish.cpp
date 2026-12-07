@@ -28,6 +28,7 @@ extern "C"
 }
 
 #include "orionld/common/traceLevels.h"                          // KTrace levels
+#include "orionld/mqtt/mqttConnectionList.h"                     // mqttConnectionListMutex
 #include "orionld/mqtt/mqttConnectionLookup.h"                   // mqttConnectionLookup
 #include "orionld/mqtt/mqttConnectionAdd.h"                      // mqttConnectionAdd
 #include "orionld/mqtt/mqttConnectionEstablish.h"                // Own interface
@@ -40,6 +41,8 @@ extern "C"
 //
 bool mqttConnectionEstablish(bool mqtts, const char* username, const char* password, const char* host, unsigned short port, const char* version)
 {
+  pthread_mutex_lock(&mqttConnectionListMutex);
+
   MqttConnection* mqP = mqttConnectionLookup(mqtts, host, port, username, password, version);
 
   if (mqP != NULL)
@@ -47,13 +50,15 @@ bool mqttConnectionEstablish(bool mqtts, const char* username, const char* passw
     // Already connected
     mqP->connections += 1;
     KT_T(KtMqtt, "Already connected. Connections: %d", mqP->connections);
+    pthread_mutex_unlock(&mqttConnectionListMutex);
     return true;
   }
 
   mqP = mqttConnectionAdd(mqtts, username, password, host, port, version);
-  if (mqP == NULL)
-    return false;
+  if (mqP != NULL)
+    mqP->connections = 1;
 
-  mqP->connections = 1;
-  return true;
+  pthread_mutex_unlock(&mqttConnectionListMutex);
+
+  return (mqP != NULL);
 }

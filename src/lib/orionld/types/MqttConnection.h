@@ -42,7 +42,9 @@ typedef struct MqttConnection
   char*           version;
   bool            mqtts;
   MQTTClient      client;
-  int             connections;  // When down at 0 - the connection is closed
+  int             connections;  // Subscriptions using the connection - when down at 0 - the connection is closed
+  int             inUse;        // Notifications in progress (mqttConnectionGet/mqttConnectionDone)
+  bool            removed;      // Out of the list (no subscription left) - the last notification in progress destroys it
 } MqttConnection;
 
 #endif  // SRC_LIB_ORIONLD_TYPES_MQTTCONNECTION_H_

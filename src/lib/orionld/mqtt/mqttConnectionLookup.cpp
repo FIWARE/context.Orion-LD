@@ -40,6 +40,8 @@ extern "C"
 //
 // mqttConnectionLookup -
 //
+// Called with mqttConnectionListMutex taken
+//
 MqttConnection* mqttConnectionLookup(bool mqtts, const char* host, unsigned short port, const char* username, const char* password, const char* version)
 {
   KT_T(KtMqtt, "mqttConnectionListIx == %d", mqttConnectionListIx);
@@ -50,9 +52,9 @@ MqttConnection* mqttConnectionLookup(bool mqtts, const char* host, unsigned shor
 
   for (int ix = 0; ix < mqttConnectionListIx; ix++)
   {
-    MqttConnection* mqP = &mqttConnectionList[ix];
+    MqttConnection* mqP = mqttConnectionList[ix];
 
-    if (mqP->host == NULL)                                                  continue;  // Free slot - no match
+    if (mqP == NULL)                                                        continue;  // Free slot - no match
 
     if (mqP->mqtts != mqtts)                                                continue;
     if (mqP->port != port)                                                  continue;

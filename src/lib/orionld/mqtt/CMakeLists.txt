@@ -25,7 +25,10 @@ SET (SOURCES
     mqttParse.cpp
     mqttConnect.cpp
     mqttConnectionAdd.cpp
+    mqttConnectionDestroy.cpp
+    mqttConnectionDone.cpp
     mqttConnectionEstablish.cpp
+    mqttConnectionGet.cpp
     mqttConnectionInit.cpp
     mqttConnectionList.cpp
     mqttConnectionLookup.cpp
