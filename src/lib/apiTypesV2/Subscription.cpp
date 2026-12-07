@@ -59,18 +59,6 @@ Subscription::~Subscription()
     restriction.scopeVector.vec.clear();
   }
 
-  // Free notifierInfo, UNLESS this subscription is now part of the cache
-  if ((orionldState.serviceP != NULL) && (orionldState.verb == HTTP_GET))
-  {
-    for (unsigned int ix = 0; ix < notification.httpInfo.notifierInfo.size(); ix++)
-    {
-      if (notification.httpInfo.notifierInfo[ix] != NULL)
-      {
-        free(notification.httpInfo.notifierInfo[ix]);
-        notification.httpInfo.notifierInfo[ix] = NULL;
-      }
-    }
-  }
 }
 
 

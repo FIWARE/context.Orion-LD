@@ -171,7 +171,7 @@ void setHttpInfo(const Subscription& sub, BSONObjBuilder* b)
 
     for (unsigned int ix = 0; ix  < sub.notification.httpInfo.notifierInfo.size(); ix++)
     {
-      const KeyValue*   kvP = sub.notification.httpInfo.notifierInfo[ix];
+      const KeyValue*   kvP = &sub.notification.httpInfo.notifierInfo[ix];
 
       bo.append(kvP->key, kvP->value);
     }

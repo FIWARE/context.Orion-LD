@@ -169,11 +169,6 @@ static bool kjTreeToNotifierInfo(KjNode* notifierInfoP, ngsiv2::HttpInfo* httpIn
       return false;
     }
 
-    //
-    // Seems a bit stupid to allocate room for copies here ...
-    // However, the current implementation needs this to work.
-    // Should be easy enough to fix (and avoid unnecessary allocations)
-    //
     keyValueAdd(&httpInfoP->notifierInfo, key, value);
   }
 
